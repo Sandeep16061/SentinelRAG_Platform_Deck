@@ -7,9 +7,8 @@ import httpx
 import pytest
 from asgi_lifespan import LifespanManager
 
-from app.core import Settings, get_settings
+from app.config import Settings, get_settings
 from app.main import build_app_container, create_app
-from app.models import Base
 from app.services import AuthService
 from tests.conftest import make_pdf_bytes
 
@@ -19,8 +18,7 @@ _RUN_LIVE = os.getenv("RUN_INTEGRATION_TESTS") == "1"
 
 
 @pytest.mark.skipif(
-    not _RUN_LIVE,
-    reason="Set RUN_INTEGRATION_TESTS=1 to run live integration tests.",
+    not _RUN_LIVE, reason="Set RUN_INTEGRATION_TESTS=1 to run live integration tests."
 )
 async def test_full_live_rag_pipeline_with_bge_and_groq(tmp_path: Path) -> None:
     base_settings = get_settings()
@@ -30,7 +28,7 @@ async def test_full_live_rag_pipeline_with_bge_and_groq(tmp_path: Path) -> None:
     settings = Settings(
         app_env="test",
         allow_dev_user_fallback=False,
-        database_url=f"sqlite+aiosqlite:///{tmp_path / 'integration.db'}",
+        json_db_path=str(tmp_path / "integration_db.json"),
         qdrant_url=None,
         qdrant_local_path=str(tmp_path / "qdrant_int"),
         qdrant_collection_name="integration_chunks",
@@ -45,11 +43,7 @@ async def test_full_live_rag_pipeline_with_bge_and_groq(tmp_path: Path) -> None:
     )
 
     container = build_app_container(settings)
-    async with container.engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    async with container.session_factory() as db:
-        await AuthService.ensure_api_user(db, email="int@test.local", raw_api_key="int-key")
-        await db.commit()
+    await AuthService.ensure_api_user(container.db, email="int@test.local", raw_api_key="int-key")
 
     app = create_app(settings, container=container)
     headers = {"Authorization": "Bearer int-key"}
@@ -63,8 +57,7 @@ async def test_full_live_rag_pipeline_with_bge_and_groq(tmp_path: Path) -> None:
     async with (
         LifespanManager(app) as manager,
         httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=manager.app),
-            base_url="http://testserver",
+            transport=httpx.ASGITransport(app=manager.app), base_url="http://testserver"
         ) as client,
     ):
         up = await client.post(

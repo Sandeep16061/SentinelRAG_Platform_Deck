@@ -9,14 +9,14 @@ import unicodedata
 from pathlib import Path
 from uuid import uuid4
 
-from app.core import Settings
-from app.models import FileType
-from app.rag import RAGPipeline, build_embedding_provider, build_llm_provider
-from app.storage import QdrantVectorStore, chunk_document, extract_document
+from app.config import Settings
+from app.documents import extract_and_split
+from app.rag_graph import RAGPipeline, build_llm
+from app.schemas import FileType
+from app.vector_db import VectorDB, build_embeddings
 
 
 def _normalize_for_match(text: str) -> str:
-    """Normalize Unicode whitespace (e.g. U+202F) for keyword comparison."""
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)).lower()
 
 
@@ -32,114 +32,83 @@ async def run_evaluation(dataset_path: Path) -> int:
             min_similarity_score=0.35,
             retrieval_top_k=4,
         )
-        embedder = build_embedding_provider(settings)
-        llm = build_llm_provider(settings)
-        vector_store = QdrantVectorStore(settings)
-        await vector_store.ensure_collection()
+        embeddings = build_embeddings(settings)
+        llm = build_llm(settings)
+        vector_db = VectorDB(settings, embeddings)
+        await vector_db.ensure_collection()
 
         user_id = uuid4()
         for doc_spec in data["documents"]:
-            doc_id = uuid4()
-            extracted = extract_document(
+            chunks, _ = extract_and_split(
                 doc_spec["content"].encode("utf-8"),
                 FileType.TXT,
+                chunk_size=settings.chunk_size_chars,
+                chunk_overlap=settings.chunk_overlap_chars,
             )
-            chunks = chunk_document(
-                extracted,
-                chunk_size_chars=settings.chunk_size_chars,
-                chunk_overlap_chars=settings.chunk_overlap_chars,
-            )
-            vectors = await embedder.embed_documents([c.content for c in chunks])
-            await vector_store.upsert_chunks(
-                user_id=user_id,
-                document_id=doc_id,
-                filename=doc_spec["filename"],
-                chunks=chunks,
-                vectors=vectors,
+            await vector_db.add_chunks(
+                user_id=user_id, document_id=uuid4(), filename=doc_spec["filename"], chunks=chunks
             )
 
         pipeline = RAGPipeline(
-            settings=settings,
-            embedding_provider=embedder,
-            vector_store=vector_store,
-            llm_provider=llm,
+            settings=settings, embeddings=embeddings, vector_db=vector_db, llm=llm
         )
-
-        total = len(data["cases"])
-        passed = 0
-        abstention_total = 0
-        abstention_correct = 0
-        latencies: list[int] = []
-        mrr_scores: list[float] = []
-        precision_scores: list[float] = []
+        total, passed, abstention_total, abstention_correct = len(data["cases"]), 0, 0, 0
+        latencies, mrr_scores, precision_scores = [], [], []
 
         print(
             f"Running {total} golden evaluation cases "
-            f"(model={llm.model_name}, embed={embedder.model_name})...\n"
+            f"(model={settings.llm_model}, embed={settings.embedding_model})...\n"
         )
         for case in data["cases"]:
-            q_vec = await embedder.embed_query(case["question"])
-            retrieved = await vector_store.search(
-                query_vector=q_vec,
+            retrieved = await vector_db.search(
+                query=case["question"],
                 user_id=user_id,
                 top_k=settings.retrieval_top_k,
                 score_threshold=settings.min_similarity_score,
             )
-
-            # Calculate MRR and Precision@K based on keyword presence in retrieved chunks
             rr = 0.0
             if case["should_be_grounded"] and case["expected_keywords"]:
-                relevant_hits = 0
+                hits = 0
                 for rank, chunk in enumerate(retrieved, start=1):
                     lowered = _normalize_for_match(chunk.content)
-                    if any(
-                        _normalize_for_match(kw) in lowered for kw in case["expected_keywords"]
-                    ):
-                        relevant_hits += 1
+                    if any(_normalize_for_match(kw) in lowered for kw in case["expected_keywords"]):
+                        hits += 1
                         if rr == 0.0:
                             rr = 1.0 / rank
                 mrr_scores.append(rr)
-                precision_scores.append(relevant_hits / len(retrieved) if retrieved else 0.0)
+                precision_scores.append(hits / len(retrieved) if retrieved else 0.0)
 
             res = await pipeline.answer_question(
-                user_id=user_id,
-                question=case["question"],
-                enable_web_search=False,
+                user_id=user_id, question=case["question"], enable_web_search=False
             )
             latencies.append(res.latency_ms)
 
-            normalized_answer = _normalize_for_match(res.answer)
+            norm_ans = _normalize_for_match(res.answer)
             grounded_ok = res.is_grounded == case["should_be_grounded"]
-            kw_ok = all(
-                _normalize_for_match(kw) in normalized_answer for kw in case["expected_keywords"]
-            )
+            kw_ok = all(_normalize_for_match(kw) in norm_ans for kw in case["expected_keywords"])
             forbidden_ok = not any(
-                _normalize_for_match(bad) in normalized_answer
-                for bad in case["forbidden_substrings"]
+                _normalize_for_match(bad) in norm_ans for bad in case["forbidden_substrings"]
             )
-            cite_ok = True
-            if case["expected_filename"]:
-                cite_ok = any(
-                    c.document_filename == case["expected_filename"] for c in res.citations
-                )
-
+            cite_ok = (
+                any(c.document_filename == case["expected_filename"] for c in res.citations)
+                if case["expected_filename"]
+                else True
+            )
             if not case["should_be_grounded"]:
                 abstention_total += 1
                 if not res.is_grounded:
                     abstention_correct += 1
-
             ok = grounded_ok and kw_ok and forbidden_ok and cite_ok
             if ok:
                 passed += 1
-            status_str = "PASS" if ok else "FAIL"
             print(
-                f"[{status_str}] {case['id']} ({case['archetype']}) | "
+                f"[{'PASS' if ok else 'FAIL'}] {case['id']} ({case['archetype']}) | "
                 f"grounded={res.is_grounded} cites={len(res.citations)} latency={res.latency_ms}ms"
             )
             if not ok:
                 print(f"   Answer: {res.answer}")
 
-        vector_store.close()
+        vector_db.close()
         avg_mrr = sum(mrr_scores) / len(mrr_scores) if mrr_scores else 0.0
         avg_prec = sum(precision_scores) / len(precision_scores) if precision_scores else 0.0
         avg_lat = sum(latencies) / len(latencies) if latencies else 0.0
@@ -153,5 +122,4 @@ async def run_evaluation(dataset_path: Path) -> int:
 
 
 if __name__ == "__main__":
-    path = Path(__file__).parent / "golden_dataset.json"
-    sys.exit(asyncio.run(run_evaluation(path)))
+    sys.exit(asyncio.run(run_evaluation(Path(__file__).parent / "golden_dataset.json")))

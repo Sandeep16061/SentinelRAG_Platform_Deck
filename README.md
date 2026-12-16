@@ -25,7 +25,7 @@ python_2/
 │   ├── core.py              # Settings, exceptions, rotating JSON logs, PBKDF2 & HMAC tokens
 │   ├── models.py            # Async SQLAlchemy 2.x ORM (6 tables) & Pydantic v2 schemas
 │   ├── storage.py           # Upload validation, PDF/DOCX/TXT extraction, chunking & Qdrant
-│   ├── rag.py               # Groq/BGE/DDGS providers, XML prompts, Claim Auditor & LangGraph
+│   ├── rag.py               # Groq/Fallback/OpenAI-compat/BGE/DDGS, Claim Auditor & LangGraph
 │   ├── services.py          # AuthService, DocumentService, ChatService & AdminService
 │   └── main.py              # AppContainer DI, RBAC guards, /api/v1 routers & create_app()
 ├── alembic/                 # Async Alembic setup & squashed 0001_initial_schema.py
@@ -72,7 +72,7 @@ python_2/
 
 ## Testing, Linting & Evaluation
 
-- **Offline Unit & API Suite** (`37 passed`, **91%** coverage across `app/`):
+- **Offline Unit & API Suite** (`39 passed`, **91%** coverage across `app/`):
   ```bash
   .venv/bin/pytest tests/test_unit.py tests/test_api.py --cov=app --cov-report=term-missing
   ```

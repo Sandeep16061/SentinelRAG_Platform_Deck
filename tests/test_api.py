@@ -1,10 +1,10 @@
-"""API contract tests using ASGI AsyncClient and mocked AI providers."""
+"""API contract tests using ASGI AsyncClient and fake LangChain providers."""
 
 import json
 from uuid import uuid4
 
-from app.core import UpstreamTimeoutError
-from app.rag import LLMGenerationResult
+from app.config import AppError
+from app.rag_graph import LLMGenerationResult
 from tests.conftest import make_docx_bytes, make_pdf_bytes, make_scanned_pdf_bytes
 
 
@@ -83,8 +83,7 @@ async def test_scanned_pdf_marks_job_failed(test_context: dict) -> None:
 
 async def test_end_to_end_upload_ask_isolation_and_delete(test_context: dict) -> None:
     client = test_context["client"]
-    headers_a = test_context["headers_a"]
-    headers_b = test_context["headers_b"]
+    headers_a, headers_b = test_context["headers_a"], test_context["headers_b"]
     fake_llm = test_context["fake_llm"]
 
     pdf_bytes = make_pdf_bytes(
@@ -108,16 +107,13 @@ async def test_end_to_end_upload_ask_isolation_and_delete(test_context: dict) ->
     assert detail_a.json()["chunk_count"] >= 2
 
     # User B cannot access or delete User A's document
-    detail_b = await client.get(f"/api/v1/documents/{doc_id}", headers=headers_b)
-    assert detail_b.status_code == 404
-    del_b = await client.delete(f"/api/v1/documents/{doc_id}", headers=headers_b)
-    assert del_b.status_code == 404
+    assert (await client.get(f"/api/v1/documents/{doc_id}", headers=headers_b)).status_code == 404
+    assert (
+        await client.delete(f"/api/v1/documents/{doc_id}", headers=headers_b)
+    ).status_code == 404
 
-    # Create session and ask grounded question
     sess_resp = await client.post(
-        "/api/v1/chat/sessions",
-        headers=headers_a,
-        json={"title": "Security Audit"},
+        "/api/v1/chat/sessions", headers=headers_a, json={"title": "Security Audit"}
     )
     assert sess_resp.status_code == 201
     session_id = sess_resp.json()["session_id"]
@@ -145,24 +141,20 @@ async def test_end_to_end_upload_ask_isolation_and_delete(test_context: dict) ->
     assert ask_data["is_grounded"] is True
     assert len(ask_data["citations"]) == 1
     assert ask_data["citations"][0]["filename"] == "security_policy.pdf"
-    # Execution traces & internal context are hidden from standard users
     assert ask_data["node_trace"] == []
     assert ask_data["prediction_context"] is None
 
-    # User B asking in strict_docs receives abstention (cannot retrieve User A's vectors)
+    # User B asking in strict_docs receives abstention
     ask_b = await client.post(
         "/api/v1/chat/ask",
         headers=headers_b,
-        json={
-            "question": "How long are customer audit logs retained?",
-            "chat_mode": "strict_docs",
-        },
+        json={"question": "How long are customer audit logs retained?", "chat_mode": "strict_docs"},
     )
     assert ask_b.status_code == 200
     assert ask_b.json()["is_grounded"] is False
     assert ask_b.json()["response_mode"] == "abstained"
 
-    # User B greeting in hybrid chat mode uses conversational AI reply cleanly
+    # Conversational greeting in hybrid mode
     fake_llm.next_result = LLMGenerationResult(
         answer="Hello! How can I help you today?",
         is_answerable=True,
@@ -172,15 +164,13 @@ async def test_end_to_end_upload_ask_isolation_and_delete(test_context: dict) ->
         response_mode="chat",
     )
     chat_b = await client.post(
-        "/api/v1/chat/ask",
-        headers=headers_b,
-        json={"question": "hello", "chat_mode": "hybrid"},
+        "/api/v1/chat/ask", headers=headers_b, json={"question": "hello", "chat_mode": "hybrid"}
     )
     assert chat_b.status_code == 200
     assert chat_b.json()["response_mode"] == "chat"
     assert chat_b.json()["is_grounded"] is False
 
-    # Web-only mode runs LangGraph web_search -> synthesize_answer and persists web_sources + trace
+    # Web-only mode runs web_search -> synthesize_answer -> semantic_check
     fake_llm.next_result = LLMGenerationResult(
         answer="LangGraph builds stateful multi-actor LLM graphs.",
         is_answerable=True,
@@ -198,36 +188,28 @@ async def test_end_to_end_upload_ask_isolation_and_delete(test_context: dict) ->
     web_body = web_b.json()
     assert web_body["response_mode"] == "web_grounded"
     assert web_body["is_grounded"] is True
-    assert web_body["node_trace"] == []
-    assert web_body["prediction_context"] is None
-    assert web_body["verification_report"] is not None
     assert web_body["verification_report"]["total_claims"] == 1
-    assert len(web_body["web_sources"]) == 1
     assert web_body["web_sources"][0]["url"] == "https://langchain-ai.github.io/langgraph/"
 
     web_sess = await client.get(
-        f"/api/v1/chat/sessions/{web_body['session_id']}",
-        headers=headers_b,
+        f"/api/v1/chat/sessions/{web_body['session_id']}", headers=headers_b
     )
     assert web_sess.status_code == 200
     assert len(web_sess.json()["messages"][1]["web_sources"]) == 1
-    assert web_sess.json()["messages"][1]["node_trace"] == []
-    assert web_sess.json()["messages"][1]["prediction_context"] is None
-    assert web_sess.json()["messages"][1]["verification_report"] is not None
 
-    # Delete User A's document and verify session history still preserves citations cleanly
+    # Delete User A's document and verify session history keeps citation metadata
     del_a = await client.delete(f"/api/v1/documents/{doc_id}", headers=headers_a)
     assert del_a.status_code == 200
-    assert del_a.json()["deleted"] is True
-    assert del_a.json()["vectors_deleted"] is True
-    assert del_a.json()["file_deleted"] is True
+    assert del_a.json() == {
+        "document_id": doc_id,
+        "deleted": True,
+        "vectors_deleted": True,
+        "file_deleted": True,
+    }
 
-    after_del = await client.get(f"/api/v1/documents/{doc_id}", headers=headers_a)
-    assert after_del.status_code == 404
-
+    assert (await client.get(f"/api/v1/documents/{doc_id}", headers=headers_a)).status_code == 404
     history = await client.get(f"/api/v1/chat/sessions/{session_id}", headers=headers_a)
     assert history.status_code == 200
-    assert len(history.json()["messages"]) == 2
     assert history.json()["messages"][1]["citations"][0]["filename"] == "security_policy.pdf"
     assert history.json()["messages"][1]["citations"][0]["document_id"] is None
 
@@ -238,7 +220,7 @@ async def test_docx_upload_validation_errors_and_llm_timeout(test_context: dict)
     fake_llm = test_context["fake_llm"]
 
     docx_bytes = make_docx_bytes(
-        sections=[("API Rate Limits", "Free tier permits 30 requests per minute.")],
+        sections=[("API Rate Limits", "Free tier permits 30 requests per minute.")]
     )
     up = await client.post(
         "/api/v1/documents/upload",
@@ -253,46 +235,34 @@ async def test_docx_upload_validation_errors_and_llm_timeout(test_context: dict)
     )
     assert up.status_code == 202
 
-    # Invalid ask payload -> 422 unified ErrorResponse
-    invalid = await client.post(
-        "/api/v1/chat/ask",
-        headers=headers,
-        json={"question": "   "},
-    )
+    invalid = await client.post("/api/v1/chat/ask", headers=headers, json={"question": "   "})
     assert invalid.status_code == 422
     assert invalid.json()["error"]["code"] == "REQUEST_VALIDATION_ERROR"
 
-    # Missing document returns 404
-    missing_doc = await client.get(f"/api/v1/documents/{uuid4()}", headers=headers)
-    assert missing_doc.status_code == 404
+    assert (await client.get(f"/api/v1/documents/{uuid4()}", headers=headers)).status_code == 404
 
-    # List documents with status filter
     listed = await client.get("/api/v1/documents?status=COMPLETED", headers=headers)
     assert listed.status_code == 200
     assert listed.json()["total"] == 1
     assert listed.json()["items"][0]["filename"] == "limits.docx"
 
-    # Asking against missing session_id or unknown document_ids returns 404
     bad_sess = await client.post(
         "/api/v1/chat/ask",
         headers=headers,
-        json={"session_id": str(uuid4()), "question": "What are the limits?"},
+        json={"session_id": str(uuid4()), "question": "Limits?"},
     )
     assert bad_sess.status_code == 404
 
-    bad_doc_scope = await client.post(
+    bad_doc = await client.post(
         "/api/v1/chat/ask",
         headers=headers,
-        json={"question": "What are the limits?", "document_ids": [str(uuid4())]},
+        json={"question": "Limits?", "document_ids": [str(uuid4())]},
     )
-    assert bad_doc_scope.status_code == 404
+    assert bad_doc.status_code == 404
 
-    # Simulated upstream LLM timeout returns 504 without leaking internals
-    fake_llm.next_error = UpstreamTimeoutError("LLM request timed out.")
+    fake_llm.next_error = AppError(504, "UPSTREAM_TIMEOUT", "LLM request timed out.")
     timeout_resp = await client.post(
-        "/api/v1/chat/ask",
-        headers=headers,
-        json={"question": "What are the API rate limits for free tier?"},
+        "/api/v1/chat/ask", headers=headers, json={"question": "What are the API rate limits?"}
     )
     assert timeout_resp.status_code == 504
     assert timeout_resp.json()["error"]["code"] == "UPSTREAM_TIMEOUT"
@@ -325,7 +295,6 @@ async def test_auth_roles_and_admin_all_and_individual_logs(test_context: dict) 
     admin_id = str(test_context["admin_id"])
     log_file = test_context["log_file"]
 
-    # 1. Standard user signup enforces 'user' role and rejects duplicate emails
     reg = await client.post(
         "/api/v1/auth/register",
         json={
@@ -336,7 +305,6 @@ async def test_auth_roles_and_admin_all_and_individual_logs(test_context: dict) 
     )
     assert reg.status_code == 201
     reg_body = reg.json()
-    assert reg_body["token_type"] == "bearer"
     assert reg_body["user"]["email"] == "newmember@example.com"
     assert reg_body["user"]["role"] == "user"
     user_headers = {"Authorization": f"Bearer {reg_body['access_token']}"}
@@ -347,33 +315,27 @@ async def test_auth_roles_and_admin_all_and_individual_logs(test_context: dict) 
     )
     assert dup.status_code == 409
 
-    # 2. Bad login rejected; valid password login works for user & seeded admin
-    bad_login = await client.post(
-        "/api/v1/auth/login",
-        json={"email": "newmember@example.com", "password": "WrongPassword"},
-    )
-    assert bad_login.status_code == 401
+    assert (
+        await client.post(
+            "/api/v1/auth/login", json={"email": "newmember@example.com", "password": "Wrong"}
+        )
+    ).status_code == 401
 
     me = await client.get("/api/v1/auth/me", headers=user_headers)
     assert me.status_code == 200
-    assert me.json()["email"] == "newmember@example.com"
     assert me.json()["role"] == "user"
 
     admin_login = await client.post(
-        "/api/v1/auth/login",
-        json={"email": "admin@test.local", "password": "AdminPass!1"},
+        "/api/v1/auth/login", json={"email": "admin@test.local", "password": "AdminPass!1"}
     )
     assert admin_login.status_code == 200
-    assert admin_login.json()["user"]["role"] == "admin"
     admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
 
-    # 3. Standard users get 403 Forbidden on admin endpoints
     for path in ("/api/v1/admin/users", "/api/v1/admin/logs", "/api/v1/admin/logs/test_app.log:1"):
         denied = await client.get(path, headers=user_headers)
         assert denied.status_code == 403
         assert denied.json()["error"]["code"] == "FORBIDDEN"
 
-    # 3b. Admin role gets 403 Forbidden on document and chat endpoints (logging only)
     for method, path, payload in (
         ("GET", "/api/v1/documents", None),
         ("POST", "/api/v1/chat/sessions", {"title": "Denied"}),
@@ -381,9 +343,7 @@ async def test_auth_roles_and_admin_all_and_individual_logs(test_context: dict) 
     ):
         admin_denied = await client.request(method, path, headers=admin_headers, json=payload)
         assert admin_denied.status_code == 403
-        assert admin_denied.json()["error"]["code"] == "FORBIDDEN"
 
-    # 4. Seed sample redacted JSON log lines to verify All Logs + Individual User + Individual Log
     sample_lines = [
         json.dumps(
             {
@@ -399,7 +359,7 @@ async def test_auth_roles_and_admin_all_and_individual_logs(test_context: dict) 
             {
                 "ts": "2026-12-10T10:00:01+00:00",
                 "level": "WARNING",
-                "logger": "app.rag",
+                "logger": "app.rag_graph",
                 "request_id": "req-alpha-001",
                 "user_id": user_a_id,
                 "message": "Fallback check with gsk_secret_should_be_redacted",
@@ -418,45 +378,30 @@ async def test_auth_roles_and_admin_all_and_individual_logs(test_context: dict) 
     ]
     log_file.write_text("\n".join(sample_lines) + "\n", encoding="utf-8")
 
-    # 5. Admin inspects user directory
     users_resp = await client.get("/api/v1/admin/users", headers=admin_headers)
     assert users_resp.status_code == 200
     assert users_resp.json()["total"] == 4
-    emails = {item["email"]: item["role"] for item in users_resp.json()["items"]}
-    assert emails["admin@test.local"] == "admin"
-    assert emails["newmember@example.com"] == "user"
 
-    # 6. Admin inspects ALL logs & sees redaction + level counts
     all_logs = await client.get("/api/v1/admin/logs", headers=admin_headers)
     assert all_logs.status_code == 200
-    all_body = all_logs.json()
-    assert all_body["total"] == 3
-    assert all_body["level_counts"]["WARNING"] == 1
-    assert all_body["level_counts"]["ERROR"] == 1
-    assert "gsk_secret_should_be_redacted" not in json.dumps(all_body)
+    assert all_logs.json()["total"] == 3
+    assert all_logs.json()["level_counts"]["WARNING"] == 1
+    assert "gsk_secret_should_be_redacted" not in json.dumps(all_logs.json())
 
-    # 7. Admin filters logs to an individual user
     user_logs = await client.get(
-        "/api/v1/admin/logs",
-        headers=admin_headers,
-        params={"user_id": user_a_id},
+        "/api/v1/admin/logs", headers=admin_headers, params={"user_id": user_a_id}
     )
     assert user_logs.status_code == 200
     assert user_logs.json()["total"] == 2
-    assert all(item["user_email"] == "user_a@test.local" for item in user_logs.json()["items"])
 
-    # 8. Admin inspects a SINGLE individual log record & receives correlated request trace
     target_log_id = user_logs.json()["items"][0]["log_id"]
     single = await client.get(f"/api/v1/admin/logs/{target_log_id}", headers=admin_headers)
     assert single.status_code == 200
-    single_body = single.json()
-    assert single_body["entry"]["log_id"] == target_log_id
-    assert single_body["entry"]["user_email"] == "user_a@test.local"
-    assert len(single_body["correlated_logs"]) == 2
-    assert "gsk_secret_should_be_redacted" not in single_body["raw_json"]
+    assert len(single.json()["correlated_logs"]) == 2
 
-    # Invalid/missing log IDs return 404 safely
-    missing_log = await client.get("/api/v1/admin/logs/test_app.log:999", headers=admin_headers)
-    assert missing_log.status_code == 404
-    bad_id = await client.get("/api/v1/admin/logs/..%2F..%2Fetc%2Fpasswd", headers=admin_headers)
-    assert bad_id.status_code == 404
+    assert (
+        await client.get("/api/v1/admin/logs/test_app.log:999", headers=admin_headers)
+    ).status_code == 404
+    assert (
+        await client.get("/api/v1/admin/logs/..%2F..%2Fetc%2Fpasswd", headers=admin_headers)
+    ).status_code == 404

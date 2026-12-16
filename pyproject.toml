@@ -9,10 +9,6 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
-    "sqlalchemy[asyncio]>=2.0.36",
-    "alembic>=1.14.0",
-    "psycopg[binary]>=3.2.0",
-    "aiosqlite>=0.20.0",
     "qdrant-client>=1.12.0",
     "pymupdf>=1.25.0",
     "python-docx>=1.1.2",
@@ -23,7 +19,13 @@ dependencies = [
     "sentence-transformers>=3.3.0",
     "streamlit>=1.40.0",
     "httpx>=0.28.0",
-    "tenacity>=9.0.0",
+    "langchain>=1.7.0",
+    "langchain-groq>=1.2.1",
+    "langchain-openai>=1.8.10",
+    "langchain-text-splitters>=1.2.0",
+    "langchain-qdrant>=1.2.0",
+    "langchain-huggingface>=1.3.0",
+    "numpy>=2.0.0",
 ]
 
 [project.optional-dependencies]
@@ -61,8 +63,8 @@ filterwarnings = [
 
 [tool.coverage.run]
 source = ["app"]
-concurrency = ["greenlet", "thread"]
-omit = ["tests/*", "alembic/*"]
+concurrency = ["thread"]
+omit = ["tests/*"]
 
 [tool.ruff]
 target-version = "py312"

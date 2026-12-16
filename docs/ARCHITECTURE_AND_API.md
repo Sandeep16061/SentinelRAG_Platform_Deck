@@ -12,7 +12,7 @@ python_2/
 │   ├── core.py                       # Pydantic Settings, typed exceptions, rotating JSON logs, PBKDF2 & HMAC tokens
 │   ├── models.py                     # Async SQLAlchemy 2.x ORM (6 tables) & Pydantic v2 API contracts
 │   ├── storage.py                    # Extension/magic-byte checks, UUID local storage, PDF/DOCX/TXT extraction, chunker & Qdrant store
-│   ├── rag.py                        # Groq LLM, BGE embeddings, DDGS web search, XML prompts, Epistemic Claim Auditor & 6-node LangGraph
+│   ├── rag.py                        # Groq + FallbackLLMProvider/OpenAI-compat, BGE embeddings, DDGS web, XML prompts, Claim Auditor & 6-node LangGraph
 │   ├── services.py                   # AuthService, DocumentService, ChatService & AdminService (strict RBAC + log reader)
 │   └── main.py                       # AppContainer DI, auth/role guards, all /api/v1 routers, lifespan & create_app()
 ├── alembic/                          # Single squashed schema migration (0001_initial_schema.py)

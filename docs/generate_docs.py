@@ -827,7 +827,7 @@ def build_presentation(
         10,
     )
     metrics = [
-        ("37 / 37", "Offline Unit & API Tests\n(91% App Coverage)", EMERALD),
+        ("39 / 39", "Offline Unit & API Tests\n(91% App Coverage)", EMERALD),
         ("0 Errors", "Ruff Lint & Mypy Strict\n(6 Consolidated Modules)", CYAN),
         ("5 / 5", "Golden RAG Eval Cases\n(MRR@K: 0.875 | 768ms avg)", INDIGO),
         ("1 / 1", "Live Integration (5.91s)\nBGE + Qdrant + Groq", AMBER),
@@ -1088,8 +1088,8 @@ PDF_SECTIONS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
             (
                 "app/rag.py",
                 "Providers, verifier & LangGraph",
-                "Implements Groq LLM, local BGE embeddings, free DDGS search, XML-guarded "
-                "prompts, Epistemic Claim Auditor, and the 6-node LangGraph StateGraph.",
+                "Implements Groq LLM, FallbackLLMProvider auto-failover, OpenAI-compat backup, "
+                "local BGE embeddings, DDGS search, Claim Auditor, and LangGraph StateGraph.",
             ),
             (
                 "app/services.py",
@@ -1182,8 +1182,8 @@ PDF_SECTIONS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
             ),
             (
                 "tests/test_unit.py",
-                "29 unit tests",
-                "Verifies PDF/DOCX/TXT extraction, recursive chunking, Groq fallback/errors, "
+                "31 unit tests",
+                "Verifies extraction, recursive chunking, Groq + FallbackLLMProvider failover, "
                 "BGE prefixing, log redaction, PBKDF2/HMAC auth, prompts, and claim auditing.",
             ),
             (

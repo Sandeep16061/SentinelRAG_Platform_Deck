@@ -1,4 +1,4 @@
-"""Shared Pytest fixtures, deterministic fake providers, and synthetic document builders."""
+"""Shared Pytest fixtures, deterministic LangChain fakes, and synthetic document builders."""
 
 import hashlib
 import math
@@ -6,6 +6,7 @@ import re
 from collections.abc import AsyncIterator
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import docx
@@ -13,18 +14,21 @@ import httpx
 import pymupdf
 import pytest
 from asgi_lifespan import LifespanManager
+from langchain_core.embeddings import Embeddings
+from langchain_core.runnables import Runnable
 from qdrant_client import QdrantClient
 
-from app.core import Settings, UpstreamProviderError
+from app.config import AppError, Settings
 from app.main import AppContainer, build_app_container, create_app
-from app.models import Base, UserRole
-from app.rag import LLMGenerationResult, WebSearchResult
+from app.rag_graph import LLMGenerationResult
+from app.schemas import UserRole
+from app.semantic_check import WebResult
 from app.services import AuthService
-from app.storage import QdrantVectorStore
+from app.vector_db import VectorDB
 
 
-class FakeEmbeddingProvider:
-    """Deterministic local bag-of-tokens embedding provider (384 dims, L2 normalized)."""
+class FakeEmbeddings(Embeddings):
+    """Deterministic local bag-of-tokens LangChain Embeddings (384 dims, L2 normalized)."""
 
     model_name = "fake-bge-small"
     dimension = 384
@@ -42,33 +46,26 @@ class FakeEmbeddingProvider:
         norm = math.sqrt(sum(x * x for x in vec))
         return [x / norm for x in vec]
 
-    async def embed_documents(
-        self, texts: list[str], *, title: str | None = None
-    ) -> list[list[float]]:
-        _ = title
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return [self._embed_text(t) for t in texts]
 
-    async def embed_query(self, query: str) -> list[float]:
-        return self._embed_text(query)
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed_text(text)
 
 
-class FakeLLMProvider:
-    """Scriptable fake LLM provider avoiding live API calls in unit/API tests."""
+class FakeLLM(Runnable[Any, LLMGenerationResult]):
+    """Scriptable fake LangChain Runnable avoiding live Groq API calls in unit/API tests."""
 
     model_name = "fake-groq-oss-20b"
 
     def __init__(self) -> None:
         self.next_result: LLMGenerationResult | None = None
         self.next_error: Exception | None = None
-        self.calls: list[tuple[str, str]] = []
+        self.calls: list[Any] = []
 
-    async def generate_grounded_answer(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-    ) -> LLMGenerationResult:
-        self.calls.append((system_prompt, user_prompt))
+    def invoke(self, input: Any, config: Any = None, **kwargs: Any) -> LLMGenerationResult:
+        _ = (config, kwargs)
+        self.calls.append(input)
         if self.next_error is not None:
             err = self.next_error
             self.next_error = None
@@ -88,15 +85,18 @@ class FakeLLMProvider:
             completion_tokens=20,
         )
 
+    async def ainvoke(self, input: Any, config: Any = None, **kwargs: Any) -> LLMGenerationResult:
+        return self.invoke(input, config=config, **kwargs)
 
-class FakeWebSearchProvider:
+
+class FakeWebSearch:
     """Deterministic fake web search provider avoiding live network calls in tests."""
 
     def __init__(self) -> None:
         self.calls: list[str] = []
-        self.next_results: list[WebSearchResult] | None = None
+        self.next_results: list[WebResult] | None = None
 
-    async def search(self, query: str, *, max_results: int = 5) -> list[WebSearchResult]:
+    async def search(self, query: str, *, max_results: int = 5) -> list[WebResult]:
         _ = max_results
         self.calls.append(query)
         if self.next_results is not None:
@@ -104,7 +104,7 @@ class FakeWebSearchProvider:
             self.next_results = None
             return res
         return [
-            WebSearchResult(
+            WebResult(
                 web_ref="W1",
                 title="LangGraph Official Docs",
                 url="https://langchain-ai.github.io/langgraph/",
@@ -114,7 +114,6 @@ class FakeWebSearchProvider:
 
 
 def make_pdf_bytes(pages: list[str]) -> bytes:
-    """Create a valid text-selectable PDF in memory using PyMuPDF."""
     doc = pymupdf.open()
     for text in pages:
         page = doc.new_page()
@@ -125,7 +124,6 @@ def make_pdf_bytes(pages: list[str]) -> bytes:
 
 
 def make_scanned_pdf_bytes() -> bytes:
-    """Create an image-only PDF with zero extractable text."""
     doc = pymupdf.open()
     page = doc.new_page()
     pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 50, 50), 0)
@@ -137,10 +135,8 @@ def make_scanned_pdf_bytes() -> bytes:
 
 
 def make_docx_bytes(
-    sections: list[tuple[str, str]],
-    table_rows: list[list[str]] | None = None,
+    sections: list[tuple[str, str]], table_rows: list[list[str]] | None = None
 ) -> bytes:
-    """Create a valid DOCX file in memory with headings, paragraphs, and optional table."""
     document = docx.Document()
     for heading, body in sections:
         document.add_heading(heading, level=1)
@@ -156,29 +152,29 @@ def make_docx_bytes(
 
 
 @pytest.fixture
-def fake_llm() -> FakeLLMProvider:
-    return FakeLLMProvider()
+def fake_llm() -> FakeLLM:
+    return FakeLLM()
 
 
 @pytest.fixture
-def fake_embedder() -> FakeEmbeddingProvider:
-    return FakeEmbeddingProvider()
+def fake_embedder() -> FakeEmbeddings:
+    return FakeEmbeddings()
 
 
 @pytest.fixture
-def fake_web() -> FakeWebSearchProvider:
-    return FakeWebSearchProvider()
+def fake_web() -> FakeWebSearch:
+    return FakeWebSearch()
 
 
 @pytest.fixture
 async def test_context(
     tmp_path: Path,
-    fake_embedder: FakeEmbeddingProvider,
-    fake_llm: FakeLLMProvider,
-    fake_web: FakeWebSearchProvider,
+    fake_embedder: FakeEmbeddings,
+    fake_llm: FakeLLM,
+    fake_web: FakeWebSearch,
 ) -> AsyncIterator[dict]:
-    """Spin up full FastAPI app backed by temp SQLite + in-memory Qdrant + fakes."""
-    db_file = tmp_path / "test.db"
+    """Spin up FastAPI app backed by temp JSON DB + in-memory Qdrant + fake LangChain components."""
+    db_file = tmp_path / "test_db.json"
     upload_dir = tmp_path / "uploads"
     log_file = tmp_path / "test_app.log"
 
@@ -187,7 +183,7 @@ async def test_context(
         app_env="test",
         allow_dev_user_fallback=False,
         log_file_path=str(log_file),
-        database_url=f"sqlite+aiosqlite:///{db_file}",
+        json_db_path=str(db_file),
         qdrant_url=None,
         qdrant_local_path=str(tmp_path / "qdrant_test"),
         qdrant_collection_name="test_chunks",
@@ -202,55 +198,48 @@ async def test_context(
         min_similarity_score=0.2,
     )
 
-    qdrant_client = QdrantClient(":memory:")
-    vector_store = QdrantVectorStore(settings, client=qdrant_client)
+    vector_db = VectorDB(settings, fake_embedder, client=QdrantClient(":memory:"))
     container: AppContainer = build_app_container(
         settings,
-        embedding_provider=fake_embedder,
-        llm_provider=fake_llm,
+        embeddings=fake_embedder,
+        llm=fake_llm,
         web_search_provider=fake_web,
-        vector_store=vector_store,
+        vector_db=vector_db,
     )
 
-    async with container.engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    async with container.session_factory() as session:
-        user_a = await AuthService.ensure_api_user(
-            session,
-            email="user_a@test.local",
-            raw_api_key="key-user-a",
-            password="PasswordA!1",
-            full_name="User Alpha",
-            role=UserRole.USER,
-        )
-        user_b = await AuthService.ensure_api_user(
-            session,
-            email="user_b@test.local",
-            raw_api_key="key-user-b",
-            password="PasswordB!1",
-            full_name="User Beta",
-            role=UserRole.USER,
-        )
-        admin_user = await AuthService.ensure_api_user(
-            session,
-            email="admin@test.local",
-            raw_api_key="key-admin",
-            password="AdminPass!1",
-            full_name="Test Admin",
-            role=UserRole.ADMIN,
-        )
-        await session.commit()
-        user_a_id: UUID = user_a.id
-        user_b_id: UUID = user_b.id
-        admin_id: UUID = admin_user.id
+    user_a = await AuthService.ensure_api_user(
+        container.db,
+        email="user_a@test.local",
+        raw_api_key="key-user-a",
+        password="PasswordA!1",
+        full_name="User Alpha",
+        role=UserRole.USER,
+    )
+    user_b = await AuthService.ensure_api_user(
+        container.db,
+        email="user_b@test.local",
+        raw_api_key="key-user-b",
+        password="PasswordB!1",
+        full_name="User Beta",
+        role=UserRole.USER,
+    )
+    admin_user = await AuthService.ensure_api_user(
+        container.db,
+        email="admin@test.local",
+        raw_api_key="key-admin",
+        password="AdminPass!1",
+        full_name="Test Admin",
+        role=UserRole.ADMIN,
+    )
+    user_a_id: UUID = UUID(user_a["user_id"])
+    user_b_id: UUID = UUID(user_b["user_id"])
+    admin_id: UUID = UUID(admin_user["user_id"])
 
     app = create_app(settings, container=container)
     async with (
         LifespanManager(app) as manager,
         httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=manager.app),
-            base_url="http://testserver",
+            transport=httpx.ASGITransport(app=manager.app), base_url="http://testserver"
         ) as client,
     ):
         yield {
@@ -267,5 +256,5 @@ async def test_context(
             "headers_a": {"Authorization": "Bearer key-user-a"},
             "headers_b": {"Authorization": "Bearer key-user-b"},
             "headers_admin": {"Authorization": "Bearer key-admin"},
-            "upstream_error_cls": UpstreamProviderError,
+            "app_error_cls": AppError,
         }

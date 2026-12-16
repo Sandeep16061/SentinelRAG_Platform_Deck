@@ -27,7 +27,7 @@
 
 ### Offline Unit & API Tests (`tests/`)
 - **Fixtures (`tests/conftest.py`)**: Injects deterministic `FakeEmbeddingProvider`, `FakeLLMProvider`, `FakeWebSearchProvider`, in-memory `QdrantClient(":memory:")`, temp SQLite DBs, and seeded standard users (`user_a`, `user_b`) + `admin`.
-- **Unit Suite (`tests/test_unit.py` — 29 tests)**: Covers PDF/DOCX/TXT extraction, recursive chunk boundaries, scanned/corrupted doc errors, Groq fallback/timeouts, BGE prefixing, rotating JSON log redaction, production `Settings` validators, PBKDF2/HMAC auth tokens, XML sanitization, URL safety, LangGraph routing, `verify_answer_claims`, and `detect_cross_source_conflicts`.
+- **Unit Suite (`tests/test_unit.py` — 31 tests)**: Covers PDF/DOCX/TXT extraction, recursive chunk boundaries, scanned/corrupted doc errors, Groq fallback/timeouts, `FallbackLLMProvider` + `OpenAICompatibleLLMProvider` auto-failover, BGE prefixing, rotating JSON log redaction, production `Settings` validators, PBKDF2/HMAC auth tokens, XML sanitization, URL safety, LangGraph routing, `verify_answer_claims`, and `detect_cross_source_conflicts`.
 - **API Contract Suite (`tests/test_api.py` — 8 tests)**: Covers `/health`, `/ready`, upload security checks, multi-user tenant isolation, doc deletion cleanup, error contracts, signup/login RBAC (`admin` log access vs `403` on docs/chat; `user` docs/chat with traces stripped vs `403` on `/admin/*`), and individual `request_id` log correlation.
 
 ### Live Integration & Golden Evaluation
@@ -38,7 +38,7 @@
 
 | Check | Command | Observed Outcome |
 | :--- | :--- | :--- |
-| **Offline Unit & API Tests** | `.venv/bin/pytest tests/test_unit.py tests/test_api.py --cov=app --cov-report=term-missing` | **37 passed**, **91%** coverage across `app/` |
+| **Offline Unit & API Tests** | `.venv/bin/pytest tests/test_unit.py tests/test_api.py --cov=app --cov-report=term-missing` | **39 passed**, **91%** coverage across `app/` |
 | **Linter** | `.venv/bin/ruff check app tests eval frontend docs/generate_docs.py` | **All checks passed (0 errors)** |
 | **Static Type Check** | `.venv/bin/mypy app` | **0 issues across 7 source files** |
 | **Live Integration** | `RUN_INTEGRATION_TESTS=1 .venv/bin/pytest tests/test_integration.py -v` | **1 passed in 5.91s** |
