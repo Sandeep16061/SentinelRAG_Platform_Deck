@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import time
 import uuid
 from collections import Counter
 from collections.abc import AsyncIterator
@@ -13,7 +14,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID
 from zipfile import BadZipFile
 
@@ -27,11 +28,21 @@ from langchain_core.documents import Document as LCDocument
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from qdrant_client import QdrantClient
 
-from app.main import AppError, hash_password, redact_secrets, user_id_ctx, verify_password
+from app.main import (
+    AppError,
+    hash_password,
+    log_event,
+    redact_secrets,
+    request_id_ctx,
+    user_email_ctx,
+    user_id_ctx,
+    verify_password,
+)
 from app.rag import add_chunks, ask_rag, delete_document_vectors
 from app.validation import (
     AdminLogDetailResponse,
     AdminLogListResponse,
+    AdminRuntimeStatusResponse,
     AdminUserListResponse,
     AdminUserSummary,
     AskQuestionRequest,
@@ -55,6 +66,57 @@ from app.validation import (
 
 logger = logging.getLogger(__name__)
 _DB_LOCKS: dict[Path, asyncio.Lock] = {}
+
+_CHAT_MODE_LABELS = {
+    ChatMode.HYBRID: "Hybrid (Documents + Live Web + AI)",
+    ChatMode.STRICT_DOCS: "Strict Documents Only",
+    ChatMode.WEB_ONLY: "Live Web Search Only",
+    ChatMode.GENERAL_CHAT: "General AI Chat",
+}
+
+_RESPONSE_MODE_LABELS = {
+    ResponseMode.GROUNDED: "Answered strictly from uploaded documents",
+    ResponseMode.WEB_GROUNDED: "Answered using live web search",
+    ResponseMode.HYBRID_GROUNDED: "Answered using documents and live web search",
+    ResponseMode.CHAT: "Answered directly from AI general knowledge",
+    ResponseMode.ABSTAINED: "Declined to answer (not enough verified evidence)",
+}
+
+_NODE_STEP_LABELS = {
+    "route_query": "Understand Question",
+    "retrieve_docs": "Search Documents",
+    "web_search": "Search Live Web",
+    "abstain_no_docs": "No Matching Documents Found",
+    "synthesize_answer": "Write Answer",
+    "semantic_check": "Verify Claims",
+}
+
+_LOG_HEADER_RE = re.compile(
+    r"^\[(?P<ts>[^\]]+)\]\s+\[(?P<level>[A-Z]+)\]\s+\[(?P<area>[^\]]+)\]\s+"
+    r"(?P<who>.+?)(?:\s+\|\s+Ref:\s*(?P<ref>\S+))?$"
+)
+
+
+def _format_size(num_bytes: int) -> str:
+    if num_bytes < 1024:
+        return f"{num_bytes} bytes"
+    if num_bytes < 1024 * 1024:
+        return f"{num_bytes / 1024:.1f} KB"
+    return f"{num_bytes / (1024 * 1024):.2f} MB"
+
+
+def _parse_log_ts(ts_text: str) -> float:
+    text = ts_text.strip()
+    if not text:
+        return 0.0
+    try:
+        return datetime.fromisoformat(text).timestamp()
+    except ValueError:
+        pass
+    try:
+        return datetime.strptime(text[:19], "%Y-%m-%d %H:%M:%S").astimezone().timestamp()
+    except ValueError:
+        return 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +405,17 @@ async def register_or_login(
     if register:
         async with db_transaction(db_path) as data:
             if any(u["email"] == norm for u in data["users"]):
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    area="Account Signup",
+                    user_email=norm,
+                    summary=(
+                        f"Could not create account for '{norm}': an account with this email "
+                        "already exists."
+                    ),
+                    details={"Email": norm, "Reason": "Email already registered"},
+                )
                 raise AppError(409, "CONFLICT", "An account with this email already exists.")
             user: dict[str, Any] = {
                 "user_id": str(uuid.uuid4()),
@@ -355,16 +428,56 @@ async def register_or_login(
                 "created_at": datetime.now(UTC).isoformat(),
             }
             data["users"].append(user)
-    else:
-        user_found = await find_user(db_path, email=norm)
-        if (
-            not user_found
-            or not user_found.get("is_active", True)
-            or not verify_password(password, user_found.get("password_hash"))
-        ):
-            raise AppError(401, "UNAUTHORIZED", "Invalid email or password.")
-        user = user_found
+        user_id_ctx.set(user["user_id"])
+        user_email_ctx.set(norm)
+        log_event(
+            logger,
+            logging.INFO,
+            area="Account Signup",
+            user_id=user["user_id"],
+            user_email=norm,
+            summary=f"Created a new account for '{full_name or norm}' ({norm}).",
+            details={
+                "Email": norm,
+                "Full Name": full_name or "(not provided)",
+                "Role": "Standard User",
+            },
+        )
+        return user
+
+    user_found = await find_user(db_path, email=norm)
+    if (
+        not user_found
+        or not user_found.get("is_active", True)
+        or not verify_password(password, user_found.get("password_hash"))
+    ):
+        reason = (
+            "Account is disabled."
+            if user_found and not user_found.get("is_active", True)
+            else "Incorrect email or password."
+        )
+        log_event(
+            logger,
+            logging.WARNING,
+            area="Sign In",
+            user_email=norm,
+            summary=f"Sign-in failed for '{norm}': {reason}",
+            details={"Email": norm, "Reason": reason},
+        )
+        raise AppError(401, "UNAUTHORIZED", "Invalid email or password.")
+    user = user_found
     user_id_ctx.set(user["user_id"])
+    user_email_ctx.set(user["email"])
+    role_label = "Administrator" if user.get("role") == UserRole.ADMIN.value else "Standard User"
+    log_event(
+        logger,
+        logging.INFO,
+        area="Sign In",
+        user_id=user["user_id"],
+        user_email=user["email"],
+        summary=f"{user.get('full_name') or norm} ({norm}) signed in successfully as {role_label}.",
+        details={"Email": norm, "Account Role": role_label},
+    )
     return user
 
 
@@ -373,32 +486,64 @@ async def register_or_login(
 # ---------------------------------------------------------------------------
 
 
+def _ensure_backend_running(
+    deps: dict[str, Any], *, area: str, summary: str, details: dict[str, str] | None = None
+) -> None:
+    if deps.get("backend_stopped"):
+        log_event(
+            logger,
+            logging.ERROR,
+            area=area,
+            summary=summary,
+            details={**(details or {}), "Error Code": "BACKEND_STOPPED"},
+        )
+        raise AppError(
+            503, "BACKEND_STOPPED", "Backend service is currently stopped by administrator."
+        )
+
+
 async def stage_upload(
     deps: dict[str, Any], *, user_id: UUID, upload_file: UploadFile
 ) -> DocumentUploadResponse:
+    _ensure_backend_running(
+        deps,
+        area="Document Upload",
+        summary="Rejected upload: backend service is currently stopped by administrator.",
+    )
     settings: Settings = deps["settings"]
     db_path: str = deps["db_path"]
     filename = upload_file.filename
+
+    def _reject(status_code: int, code: str, msg: str) -> NoReturn:
+        log_event(
+            logger,
+            logging.WARNING,
+            area="Document Upload",
+            summary=f"Rejected file upload '{filename or '(unnamed)'}': {msg}",
+            details={"Filename": filename or "(unnamed)", "Error Code": code, "Reason": msg},
+        )
+        raise AppError(status_code, code, msg)
+
     if not filename or "." not in filename:
-        raise AppError(415, "UNSUPPORTED_FILE_TYPE", "Only .pdf, .docx, and .txt files work.")
+        _reject(415, "UNSUPPORTED_FILE_TYPE", "Only .pdf, .docx, and .txt files work.")
     try:
         file_type = FileType(filename.rsplit(".", 1)[-1].strip().lower())
-    except ValueError as exc:
-        raise AppError(415, "UNSUPPORTED_FILE_TYPE", "Only .pdf, .docx, and .txt work.") from exc
+    except ValueError:
+        _reject(415, "UNSUPPORTED_FILE_TYPE", "Only .pdf, .docx, and .txt files work.")
 
     raw = await upload_file.read()
     if not raw:
-        raise AppError(400, "EMPTY_FILE", "Uploaded file is empty.")
+        _reject(400, "EMPTY_FILE", "Uploaded file is empty.")
     if len(raw) > settings.max_upload_bytes:
         limit_mb = settings.max_upload_bytes / (1024 * 1024)
-        raise AppError(413, "FILE_TOO_LARGE", f"File exceeds {limit_mb:.1f} MB.")
+        _reject(413, "FILE_TOO_LARGE", f"File exceeds {limit_mb:.1f} MB.")
     head = raw[:64]
     if file_type == FileType.PDF and b"%PDF-" not in head[:16]:
-        raise AppError(415, "UNSUPPORTED_FILE_TYPE", "Invalid PDF signature.")
+        _reject(415, "UNSUPPORTED_FILE_TYPE", "Invalid PDF signature.")
     if file_type == FileType.DOCX and not head.startswith(b"PK\x03\x04"):
-        raise AppError(415, "UNSUPPORTED_FILE_TYPE", "Invalid DOCX archive.")
+        _reject(415, "UNSUPPORTED_FILE_TYPE", "Invalid DOCX archive.")
     if file_type == FileType.TXT and b"\x00" in head:
-        raise AppError(415, "UNSUPPORTED_FILE_TYPE", "Binary bytes in TXT upload.")
+        _reject(415, "UNSUPPORTED_FILE_TYPE", "Binary bytes in TXT upload.")
 
     document_id = uuid.uuid4()
     key = f"{user_id}/{document_id}.{file_type.value}"
@@ -430,6 +575,22 @@ async def stage_upload(
         await asyncio.to_thread(target.unlink, missing_ok=True)
         raise
 
+    log_event(
+        logger,
+        logging.INFO,
+        area="Document Upload",
+        summary=(
+            f"Uploaded '{safe_name}' ({_format_size(len(raw))}, {file_type.value.upper()}); "
+            "queued for text extraction and indexing."
+        ),
+        details={
+            "Filename": safe_name,
+            "File Type": file_type.value.upper(),
+            "File Size": _format_size(len(raw)),
+            "Document ID": str(document_id),
+            "Status": "Queued for indexing",
+        },
+    )
     return DocumentUploadResponse(
         document_id=document_id,
         filename=safe_name,
@@ -440,11 +601,14 @@ async def stage_upload(
     )
 
 
-async def process_document_job(deps: dict[str, Any], document_id: UUID) -> None:
+async def process_document_job(
+    deps: dict[str, Any], document_id: UUID, *, request_id: str | None = None
+) -> None:
     settings: Settings = deps["settings"]
     db_path: str = deps["db_path"]
     qdrant: QdrantClient = deps["qdrant_client"]
     did = str(document_id)
+    started = time.perf_counter()
 
     async with db_transaction(db_path) as data:
         doc = next((d for d in data["documents"] if d["document_id"] == did), None)
@@ -454,7 +618,13 @@ async def process_document_job(deps: dict[str, Any], document_id: UUID) -> None:
         doc["updated_at"] = datetime.now(UTC).isoformat()
         storage_key, ftype = doc["storage_key"], FileType(doc["file_type"])
         uid, filename = UUID(doc["user_id"]), doc["filename"]
+        owner_email = next(
+            (u["email"] for u in data["users"] if u["user_id"] == str(uid)), None
+        )
 
+    t_uid = user_id_ctx.set(str(uid))
+    t_email = user_email_ctx.set(owner_email)
+    t_rid = request_id_ctx.set(request_id) if request_id else None
     indexed, err_code, err_msg = False, "", ""
     try:
         raw_bytes = await asyncio.to_thread(
@@ -469,7 +639,7 @@ async def process_document_job(deps: dict[str, Any], document_id: UUID) -> None:
             max_pdf_pages=settings.max_pdf_pages,
         )
         if not chunks:
-            raise AppError(422, "EMPTY_DOCUMENT", "No chunks were produced.")
+            raise AppError(422, "EMPTY_DOCUMENT", "No readable text was found in this file.")
         await add_chunks(
             qdrant,
             settings.qdrant_collection_name,
@@ -491,12 +661,63 @@ async def process_document_job(deps: dict[str, Any], document_id: UUID) -> None:
                     error_message=None,
                     updated_at=datetime.now(UTC).isoformat(),
                 )
+        secs = time.perf_counter() - started
+        log_event(
+            logger,
+            logging.INFO,
+            area="Document Indexing",
+            summary=(
+                f"Finished processing '{filename}': extracted {pages} page(s) into "
+                f"{len(chunks)} searchable chunk(s) in {secs:.2f}s. Ready for Q&A."
+            ),
+            details={
+                "Filename": filename,
+                "File Type": ftype.value.upper(),
+                "Pages or Sections": str(pages),
+                "Searchable Chunks": str(len(chunks)),
+                "Time Taken": f"{secs:.2f} seconds",
+                "Document ID": did,
+                "Status": "Ready for Q&A",
+            },
+            mark_handled=False,
+        )
         return
     except AppError as exc:
         err_code, err_msg = exc.code, exc.message
-    except Exception:
-        err_code, err_msg = "INGESTION_FAILED", "Unexpected error during ingestion."
-        logger.exception("Unexpected ingestion failure document_id=%s", document_id)
+        log_event(
+            logger,
+            logging.ERROR,
+            area="Document Indexing",
+            summary=f"Failed to process document '{filename}': {err_msg}",
+            details={
+                "Filename": filename,
+                "Document ID": did,
+                "Error Code": err_code,
+                "Reason": err_msg,
+            },
+            mark_handled=False,
+        )
+    except Exception as exc:
+        err_code, err_msg = "INGESTION_FAILED", "Unexpected error while reading or indexing file."
+        log_event(
+            logger,
+            logging.ERROR,
+            area="Document Indexing",
+            summary=f"Failed to process document '{filename}': {type(exc).__name__}.",
+            details={
+                "Filename": filename,
+                "Document ID": did,
+                "Error Code": err_code,
+                "Reason": str(exc) or err_msg,
+            },
+            exc_info=True,
+            mark_handled=False,
+        )
+    finally:
+        user_id_ctx.reset(t_uid)
+        user_email_ctx.reset(t_email)
+        if t_rid is not None:
+            request_id_ctx.reset(t_rid)
 
     if indexed:
         await delete_document_vectors(
@@ -550,6 +771,12 @@ async def get_documents(
 async def delete_document(
     deps: dict[str, Any], *, user_id: UUID, document_id: UUID
 ) -> DocumentDeleteResponse:
+    _ensure_backend_running(
+        deps,
+        area="Document Management",
+        summary="Cannot delete document: backend service is currently stopped.",
+        details={"Document ID": str(document_id)},
+    )
     settings: Settings = deps["settings"]
     db_path: str = deps["db_path"]
     uid, did = str(user_id), str(document_id)
@@ -580,6 +807,20 @@ async def delete_document(
                     for cite in msg.get("citations", []):
                         if cite.get("document_id") == did:
                             cite["document_id"] = None
+    log_event(
+        logger,
+        logging.INFO,
+        area="Document Management",
+        summary=(
+            f"Deleted document '{doc['filename']}' from storage and removed its search vectors."
+        ),
+        details={
+            "Filename": doc["filename"],
+            "Document ID": did,
+            "Storage File Removed": "Yes" if file_deleted else "No (file already missing)",
+            "Search Index Cleaned": "Yes",
+        },
+    )
     return DocumentDeleteResponse(
         document_id=document_id, deleted=True, vectors_deleted=True, file_deleted=file_deleted
     )
@@ -618,6 +859,16 @@ async def manage_session(
     }
     async with db_transaction(db_path) as data:
         data["sessions"].append(new_sess)
+    log_event(
+        logger,
+        logging.INFO,
+        area="Chat Session",
+        summary="Started a new chat session.",
+        details={
+            "Session ID": new_sess["session_id"],
+            "Title": title or "New conversation",
+        },
+    )
     return ChatSessionResponse.model_validate(new_sess)
 
 
@@ -682,19 +933,60 @@ async def ask_question(
         }
 
     if rag_res is None:
-        limit = settings.max_history_turns * 2
-        rag_res = await ask_rag(
-            deps["rag_graph"],
-            settings=settings,
-            user_id=user_id,
-            question=payload.question,
-            document_ids=ready_doc_ids,
-            top_k=payload.top_k,
-            history=history[-limit:] if limit > 0 else [],
-            chat_mode=payload.chat_mode,
-            has_documents=has_docs,
-            enable_web_search=payload.enable_web_search,
+        q_short = payload.question.strip()[:120]
+        _ensure_backend_running(
+            deps,
+            area="System Outage",
+            summary=f'Blocked question "{q_short}": backend service is currently stopped.',
+            details={"Question": payload.question.strip()[:300]},
         )
+        if deps.get("api_removed") or not settings.groq_api_key:
+            log_event(
+                logger,
+                logging.CRITICAL,
+                area="AI Service (API Key)",
+                summary=f'CRITICAL: Failed to answer "{q_short}" because AI API key is removed.',
+                details={
+                    "Question": payload.question.strip()[:300],
+                    "Error Code": "API_KEY_MISSING",
+                    "Reason": "AI API key was removed from runtime settings",
+                },
+            )
+            raise AppError(
+                502,
+                "API_KEY_MISSING",
+                "AI API key is disconnected. Click 'Reconnect API' / 'Restore API' to continue.",
+            )
+        limit = settings.max_history_turns * 2
+        try:
+            rag_res = await ask_rag(
+                deps["rag_graph"],
+                settings=settings,
+                user_id=user_id,
+                question=payload.question,
+                document_ids=ready_doc_ids,
+                top_k=payload.top_k,
+                history=history[-limit:] if limit > 0 else [],
+                chat_mode=payload.chat_mode,
+                has_documents=has_docs,
+                enable_web_search=payload.enable_web_search,
+            )
+        except AppError as exc:
+            log_event(
+                logger,
+                logging.ERROR,
+                area="AI Chat & Research",
+                summary=f'Failed to answer question "{q_short}": {exc.message}',
+                details={
+                    "Question": payload.question.strip()[:300],
+                    "Assistant Mode": _CHAT_MODE_LABELS.get(
+                        payload.chat_mode, payload.chat_mode.value
+                    ),
+                    "Error Code": exc.code,
+                    "Reason": exc.message,
+                },
+            )
+            raise
 
     now = datetime.now(UTC).isoformat()
     assistant_id = uuid.uuid4()
@@ -740,6 +1032,65 @@ async def ask_question(
         s_rec["title"] = s_rec.get("title") or payload.question[:80].strip()
         s_rec["updated_at"] = datetime.now(UTC).isoformat()
 
+    q_preview = payload.question.strip()
+    if len(q_preview) > 100:
+        q_preview = f"{q_preview[:97].rstrip()}..."
+    ans_preview = str(rag_res["answer"]).strip()
+    if len(ans_preview) > 220:
+        ans_preview = f"{ans_preview[:217].rstrip()}..."
+    doc_names = list(dict.fromkeys(str(c["filename"]) for c in rag_res.get("citations", [])))
+    web_titles = list(dict.fromkeys(str(w.title) for w in rag_res.get("web_sources", [])))
+    web_preview = ", ".join(t[:40] for t in web_titles[:3])
+    doc_source_text = (
+        f"{len(rag_res.get('citations', []))} excerpt(s) from {', '.join(doc_names[:4])}"
+        if doc_names
+        else "None used"
+    )
+    web_source_text = (
+        f"{len(rag_res.get('web_sources', []))} website(s): {web_preview}"
+        + (f" (+{len(web_titles) - 3} more)" if len(web_titles) > 3 else "")
+        if web_titles
+        else "None used"
+    )
+    if report is not None:
+        fact_text = (
+            f"{report.verified_count} of {report.total_claims} claim(s) verified against sources"
+        )
+        if report.conflicts:
+            fact_text += (
+                f"; {len(report.conflicts)} conflict notice(s): {report.conflicts[0].detail}"
+            )
+        else:
+            fact_text += "; no conflicts detected"
+    else:
+        fact_text = "Not needed for this mode"
+    steps_list = [
+        _NODE_STEP_LABELS.get(step, step) for step in rag_res.get("node_trace", [])
+    ]
+    secs = rag_res["latency_ms"] / 1000.0
+    outcome_text = _RESPONSE_MODE_LABELS.get(
+        rag_res["response_mode"], str(rag_res["response_mode"].value)
+    )
+    log_event(
+        logger,
+        logging.INFO,
+        area="AI Chat & Research",
+        summary=f'Asked "{q_preview}" -> {outcome_text} via {rag_res["model_used"]} ({secs:.2f}s).',
+        details={
+            "Question": payload.question.strip()[:300],
+            "Assistant Mode": _CHAT_MODE_LABELS.get(payload.chat_mode, payload.chat_mode.value),
+            "Outcome": outcome_text,
+            "Document Sources": doc_source_text,
+            "Web Sources": web_source_text,
+            "Fact Check": fact_text,
+            "AI Model Used": rag_res["model_used"],
+            "Steps Completed": " -> ".join(steps_list) if steps_list else "Direct response",
+            "Time Taken": f"{secs:.2f} seconds",
+            "Session ID": sid,
+            "Answer Preview": ans_preview,
+        },
+    )
+
     return AskQuestionResponse(
         session_id=UUID(sid),
         message_id=assistant_id,
@@ -782,6 +1133,159 @@ async def list_users(db_path: str | Path) -> AdminUserListResponse:
     return AdminUserListResponse(items=items, total=len(items))
 
 
+def _parse_log_block(
+    fname: str,
+    start_line: int,
+    block_lines: list[str],
+    emails_by_uid: dict[str, str],
+    uids_by_email: dict[str, str],
+) -> tuple[LogEntrySummary, str]:
+    raw_block = redact_secrets("\n".join(block_lines))
+    header_match = _LOG_HEADER_RE.match(block_lines[0])
+    if not header_match:
+        return (
+            LogEntrySummary(
+                log_id=f"{fname}:{start_line}",
+                source_file=fname,
+                line_number=start_line,
+                ts="",
+                level="INFO",
+                logger="raw",
+                request_id="-",
+                user_id="-",
+                user_email=None,
+                message=raw_block,
+            ),
+            raw_block,
+        )
+
+    who = header_match.group("who").strip()
+    uid, uemail = "-", None
+    if who.startswith("User: "):
+        uemail = who[6:].strip()
+        uid = uids_by_email.get(uemail.lower(), "-")
+    elif who.startswith("User ID: "):
+        uid = who[9:].strip()
+        uemail = emails_by_uid.get(uid)
+
+    summary_msg, extra, tb_lines, in_tb = "", {}, [], False
+    for ln in block_lines[1:]:
+        stripped = ln.strip()
+        if not stripped or stripped == "Details:":
+            continue
+        if stripped == "Technical Error Details:":
+            in_tb = True
+            continue
+        if in_tb and not stripped.startswith("- "):
+            tb_lines.append(stripped)
+            continue
+        in_tb = False
+        if stripped.startswith("Summary: "):
+            summary_msg = stripped[9:].strip()
+        elif stripped.startswith("- ") and ": " in stripped[2:]:
+            k, v = stripped[2:].split(": ", 1)
+            extra[k.strip()] = redact_secrets(v.strip())
+    if tb_lines:
+        extra["Technical Error Details"] = redact_secrets("\n".join(tb_lines))
+
+    return (
+        LogEntrySummary(
+            log_id=f"{fname}:{start_line}",
+            source_file=fname,
+            line_number=start_line,
+            ts=header_match.group("ts").strip(),
+            level=header_match.group("level").upper(),
+            logger=header_match.group("area").strip(),
+            request_id=(header_match.group("ref") or "-").strip(),
+            user_id=uid,
+            user_email=uemail,
+            message=redact_secrets(summary_msg or header_match.group("area").strip()),
+            extra_fields=extra,
+        ),
+        raw_block,
+    )
+
+
+def _read_log_entries(
+    settings: Settings, emails_by_uid: dict[str, str], uids_by_email: dict[str, str]
+) -> list[tuple[LogEntrySummary, str]]:
+    primary = Path(settings.log_file_path)
+    files = [
+        p
+        for p in [
+            primary,
+            *(Path(f"{primary}.{i}") for i in range(1, settings.log_backup_count + 1)),
+        ]
+        if p.exists()
+    ]
+    base_keys = {"ts", "level", "logger", "request_id", "user_id", "message"}
+    entries: list[tuple[LogEntrySummary, str]] = []
+
+    for path in files:
+        cur_start: int | None = None
+        cur_lines: list[str] = []
+
+        def _flush(fname: str = path.name) -> None:
+            nonlocal cur_start, cur_lines
+            if cur_lines and cur_start is not None:
+                entries.append(
+                    _parse_log_block(fname, cur_start, cur_lines, emails_by_uid, uids_by_email)
+                )
+            cur_start, cur_lines = None, []
+
+        for idx, raw_line in enumerate(
+            path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+        ):
+            line = raw_line.rstrip("\r\n")
+            if not line.strip():
+                _flush()
+                continue
+            if line.lstrip().startswith("{") and not line.startswith((" ", "\t")):
+                _flush()
+                raw = redact_secrets(line)
+                try:
+                    p = json.loads(raw)
+                    if not isinstance(p, dict):
+                        raise ValueError("not dict")
+                    uid = str(p.get("user_id") or "-")
+                    summary = LogEntrySummary(
+                        log_id=f"{path.name}:{idx}",
+                        source_file=path.name,
+                        line_number=idx,
+                        ts=str(p.get("ts") or ""),
+                        level=str(p.get("level") or "INFO").upper(),
+                        logger=str(p.get("logger") or "-"),
+                        request_id=str(p.get("request_id") or "-"),
+                        user_id=uid,
+                        user_email=emails_by_uid.get(uid),
+                        message=redact_secrets(str(p.get("message") or "")),
+                        extra_fields={
+                            k: redact_secrets(v) if isinstance(v, str) else v
+                            for k, v in p.items()
+                            if k not in base_keys
+                        },
+                    )
+                except Exception:
+                    summary = _parse_log_block(
+                        path.name, idx, [line], emails_by_uid, uids_by_email
+                    )[0]
+                entries.append((summary, raw))
+                continue
+            if _LOG_HEADER_RE.match(line):
+                _flush()
+                cur_start, cur_lines = idx, [line]
+            elif cur_lines:
+                cur_lines.append(line)
+            else:
+                entries.append(
+                    _parse_log_block(path.name, idx, [line], emails_by_uid, uids_by_email)
+                )
+        _flush()
+
+    entries.sort(key=lambda item: (_parse_log_ts(item[0].ts), item[0].line_number), reverse=True)
+    return entries
+
+
 async def get_logs(
     settings: Settings,
     db_path: str | Path,
@@ -794,64 +1298,11 @@ async def get_logs(
     limit: int = 100,
     offset: int = 0,
 ) -> AdminLogListResponse | AdminLogDetailResponse:
-    """Read redacted logs, either filtered list (`log_id=None`) or single detail (`log_id` set)."""
+    """Read redacted logs (human-readable blocks or legacy JSON), either filtered list or detail."""
     data = await read_db(db_path)
-    emails = {u["user_id"]: u["email"] for u in data["users"]}
-    primary = Path(settings.log_file_path)
-    files = [
-        p
-        for p in [
-            primary,
-            *(Path(f"{primary}.{i}") for i in range(1, settings.log_backup_count + 1)),
-        ]
-        if p.exists()
-    ]
-    base_keys = {"ts", "level", "logger", "request_id", "user_id", "message"}
-    entries: list[tuple[LogEntrySummary, str]] = []
-    for path in files:
-        for idx, line in enumerate(
-            path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
-        ):
-            if not line.strip():
-                continue
-            raw = redact_secrets(line.rstrip("\r\n"))
-            try:
-                p = json.loads(raw)
-                if not isinstance(p, dict):
-                    raise ValueError("not dict")
-                uid = str(p.get("user_id") or "-")
-                summary = LogEntrySummary(
-                    log_id=f"{path.name}:{idx}",
-                    source_file=path.name,
-                    line_number=idx,
-                    ts=str(p.get("ts") or ""),
-                    level=str(p.get("level") or "INFO").upper(),
-                    logger=str(p.get("logger") or "-"),
-                    request_id=str(p.get("request_id") or "-"),
-                    user_id=uid,
-                    user_email=emails.get(uid),
-                    message=redact_secrets(str(p.get("message") or "")),
-                    extra_fields={
-                        k: redact_secrets(v) if isinstance(v, str) else v
-                        for k, v in p.items()
-                        if k not in base_keys
-                    },
-                )
-            except Exception:
-                summary = LogEntrySummary(
-                    log_id=f"{path.name}:{idx}",
-                    source_file=path.name,
-                    line_number=idx,
-                    ts="",
-                    level="INFO",
-                    logger="raw",
-                    request_id="-",
-                    user_id="-",
-                    user_email=None,
-                    message=raw,
-                )
-            entries.append((summary, raw))
-    entries.sort(key=lambda item: (item[0].ts, item[0].line_number), reverse=True)
+    emails_by_uid = {u["user_id"]: u["email"] for u in data["users"]}
+    uids_by_email = {u["email"].lower(): u["user_id"] for u in data["users"]}
+    entries = _read_log_entries(settings, emails_by_uid, uids_by_email)
 
     if log_id is not None:
         m = re.match(r"^([A-Za-z0-9_.\-]+):(\d+)$", log_id.strip())
@@ -872,7 +1323,7 @@ async def get_logs(
         correlated = (
             sorted(
                 (e for e, _ in entries if e.request_id == entry.request_id),
-                key=lambda e: (e.ts, e.line_number),
+                key=lambda e: (_parse_log_ts(e.ts), e.line_number),
             )
             if entry.request_id not in {"", "-"}
             else []
@@ -893,7 +1344,10 @@ async def get_logs(
         and (
             not q
             or q
-            in f"{e.message} {e.logger} {e.request_id} {e.user_email or ''} {e.user_id}".lower()
+            in (
+                f"{e.message} {e.logger} {e.request_id} {e.user_email or ''} {e.user_id} "
+                + " ".join(f"{k} {v}" for k, v in e.extra_fields.items())
+            ).lower()
         )
     ]
     return AdminLogListResponse(
@@ -901,4 +1355,79 @@ async def get_logs(
         total=len(filtered),
         log_file=settings.log_file_path,
         level_counts=dict(counts),
+    )
+
+
+_SIM_EVENTS: dict[str, tuple[int, str, str, dict[str, str]]] = {
+    "remove_api": (
+        logging.CRITICAL,
+        "AI Service (API Key)",
+        "CRITICAL: AI API key was removed — AI question answering is offline until restored.",
+        {
+            "Action": "Disconnect / Remove API",
+            "Impact": "New chat questions will fail with API_KEY_MISSING (HTTP 502)",
+            "How to Fix": "Click 'Reconnect API' (client sidebar) or 'Restore API' (Admin)",
+        },
+    ),
+    "restore_api": (
+        logging.INFO,
+        "AI Service (API Key)",
+        "AI API key was restored — AI question answering is back online.",
+        {"Action": "Restore API", "Status": "AI Service Active"},
+    ),
+    "stop_backend": (
+        logging.CRITICAL,
+        "System Outage",
+        "CRITICAL: Backend service stopped — user chat, uploads, and readiness checks are offline.",
+        {
+            "Action": "Disconnect / Stop Backend",
+            "Impact": "Readiness check returns 503 Not Ready; document & AI requests pause",
+            "How to Fix": "Click 'Reconnect Backend' (client sidebar) or 'Start Backend' (Admin)",
+        },
+    ),
+    "start_backend": (
+        logging.INFO,
+        "System Outage",
+        "Backend service started — all document, search, and AI features are online.",
+        {"Action": "Start Backend", "Status": "Backend Ready (HTTP 200)"},
+    ),
+}
+
+
+async def manage_admin_runtime(
+    deps: dict[str, Any], *, action: str | None = None, actor_email: str | None = None
+) -> AdminRuntimeStatusResponse:
+    """Return current runtime status or apply a reversible admin outage/error test action."""
+    settings: Settings = deps["settings"]
+    last_event = ""
+    if action is not None:
+        if action == "remove_api":
+            if not deps.get("api_removed") and settings.groq_api_key is not None:
+                deps["_saved_groq_api_key"] = settings.groq_api_key
+            deps["api_removed"] = True
+            settings.groq_api_key = None
+        elif action == "restore_api":
+            deps["api_removed"] = False
+            if deps.get("_saved_groq_api_key") is not None:
+                settings.groq_api_key = deps["_saved_groq_api_key"]
+        elif action == "stop_backend":
+            deps["backend_stopped"] = True
+        elif action == "start_backend":
+            deps["backend_stopped"] = False
+
+        lvl, area, summary, details = _SIM_EVENTS[action]
+        log_event(
+            logger,
+            lvl,
+            area=area,
+            user_email=actor_email,
+            summary=summary,
+            details={**details, "Triggered By": actor_email or "Admin Console"},
+        )
+        last_event = summary
+
+    return AdminRuntimeStatusResponse(
+        api_configured=not deps.get("api_removed", False) and bool(settings.groq_api_key),
+        backend_stopped=bool(deps.get("backend_stopped", False)),
+        last_event=last_event,
     )

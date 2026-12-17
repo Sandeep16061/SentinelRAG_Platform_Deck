@@ -47,6 +47,8 @@ logger = logging.getLogger(__name__)
 _bearer = HTTPBearer(auto_error=False)
 request_id_ctx: ContextVar[str | None] = ContextVar("request_id", default=None)
 user_id_ctx: ContextVar[str | None] = ContextVar("user_id", default=None)
+user_email_ctx: ContextVar[str | None] = ContextVar("user_email", default=None)
+request_log_ctx: ContextVar[dict[str, Any] | None] = ContextVar("request_log", default=None)
 
 _SECRET_PATTERNS = (
     (re.compile(r"gsk_[A-Za-z0-9_\-]{12,}"), "[REDACTED_GROQ_KEY]"),
@@ -76,18 +78,127 @@ def redact_secrets(text: str) -> str:
     return text
 
 
-def format_json_log(record: logging.LogRecord) -> str:
-    payload: dict[str, Any] = {
-        "ts": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
-        "level": record.levelname,
-        "logger": record.name,
-        "request_id": getattr(record, "request_id", "-"),
-        "user_id": getattr(record, "user_id", "-"),
-        "message": redact_secrets(record.getMessage()),
+_AREA_LABELS = {
+    "app.main": "System",
+    "app.http": "Web Request",
+    "app.data_manager": "Documents & Data",
+    "app.rag": "AI & Search",
+    "primp": "Web Search",
+    "ddgs": "Web Search",
+    "httpx": "Network",
+    "httpx2": "Network",
+    "huggingface_hub": "AI Models",
+    "sentence_transformers": "Embeddings",
+    "qdrant_client": "Vector Database",
+    "groq": "AI Provider",
+}
+
+_STATUS_LABELS = {
+    400: "Invalid Request",
+    401: "Unauthorized (Sign-In Required)",
+    403: "Forbidden (Permission Denied)",
+    404: "Not Found",
+    409: "Conflict (Already Exists or Busy)",
+    413: "File Too Large",
+    415: "Unsupported File Type",
+    422: "Validation Error",
+    500: "Internal Server Error",
+    502: "AI or Database Service Error",
+    503: "Service Unavailable",
+    504: "Timed Out",
+}
+
+
+def _single_line(text: Any, limit: int = 0) -> str:
+    cleaned = redact_secrets(re.sub(r"\s+", " ", str(text or "")).strip())
+    if limit > 3 and len(cleaned) > limit:
+        return f"{cleaned[: limit - 3].rstrip()}..."
+    return cleaned
+
+
+def log_event(
+    log: logging.Logger,
+    level: int,
+    *,
+    area: str,
+    summary: str,
+    details: dict[str, Any] | None = None,
+    user_id: str | None = None,
+    user_email: str | None = None,
+    request_id: str | None = None,
+    exc_info: Any = False,
+    mark_handled: bool = True,
+) -> None:
+    """Emit a structured, plain-English log record understandable by non-technical readers."""
+    clean_details = (
+        {
+            _single_line(k): _single_line(v)
+            for k, v in details.items()
+            if v is not None and str(v).strip() != ""
+        }
+        if details
+        else {}
+    )
+    extra: dict[str, Any] = {
+        "log_area": area,
+        "log_summary": _single_line(summary),
+        "log_details": clean_details,
     }
+    if user_id:
+        extra["log_user_id"] = user_id
+    if user_email:
+        extra["log_user_email"] = user_email
+    if request_id:
+        extra["log_request_id"] = request_id
+    if mark_handled and (req_log := request_log_ctx.get()) is not None:
+        req_log["handled"] = True
+        if user_id:
+            req_log["user_id"] = user_id
+        if user_email:
+            req_log["user_email"] = user_email
+    log.log(level, _single_line(summary), extra=extra, exc_info=exc_info)
+
+
+def format_human_log(record: logging.LogRecord) -> str:
+    local_dt = datetime.fromtimestamp(record.created).astimezone()
+    ts_label = local_dt.strftime("%Y-%m-%d %H:%M:%S %Z").strip()
+    area = getattr(record, "log_area", None) or next(
+        (label for prefix, label in _AREA_LABELS.items() if record.name.startswith(prefix)),
+        record.name,
+    )
+    email = getattr(record, "log_user_email", None) or getattr(record, "user_email", None)
+    uid = getattr(record, "log_user_id", None) or getattr(record, "user_id", None)
+    rid = getattr(record, "log_request_id", None) or getattr(record, "request_id", None)
+
+    if email and email != "-":
+        who = f"User: {email}"
+    elif uid and uid != "-":
+        who = f"User ID: {uid}"
+    else:
+        who = "System"
+
+    header = f"[{ts_label}] [{record.levelname}] [{area}] {who}"
+    if rid and rid != "-":
+        header += f" | Ref: {rid}"
+
+    summary = _single_line(getattr(record, "log_summary", None) or record.getMessage())
+    lines = [header, f"  Summary: {summary}"]
+
+    details = getattr(record, "log_details", None)
+    if isinstance(details, dict) and details:
+        lines.append("  Details:")
+        for key, val in details.items():
+            if val is not None and str(val).strip() != "":
+                lines.append(f"    - {_single_line(key)}: {_single_line(val)}")
+
     if record.exc_info:
-        payload["exception"] = redact_secrets(logging.Formatter().formatException(record.exc_info))
-    return json.dumps(payload, default=str)
+        tb_text = redact_secrets(logging.Formatter().formatException(record.exc_info))
+        tb_lines = [ln for ln in tb_text.splitlines() if ln.strip()]
+        if tb_lines:
+            lines.append("  Technical Error Details:")
+            lines.extend(f"    {ln}" for ln in tb_lines)
+
+    return "\n".join(lines) + "\n"
 
 
 def configure_logging(
@@ -99,9 +210,15 @@ def configure_logging(
     log_max_bytes: int = 10 * 1024 * 1024,
     log_backup_count: int = 5,
 ) -> None:
+    _ = app_env
+
     def _filter(record: logging.LogRecord) -> bool:
-        record.request_id = request_id_ctx.get() or "-"
-        record.user_id = user_id_ctx.get() or "-"
+        if not hasattr(record, "request_id"):
+            record.request_id = request_id_ctx.get() or "-"
+        if not hasattr(record, "user_id"):
+            record.user_id = user_id_ctx.get() or "-"
+        if not hasattr(record, "user_email"):
+            record.user_email = user_email_ctx.get() or "-"
         if isinstance(record.msg, str):
             record.msg = redact_secrets(record.msg)
         if isinstance(record.args, tuple):
@@ -111,17 +228,11 @@ def configure_logging(
     root = logging.getLogger()
     root.setLevel(getattr(logging, log_level.upper(), logging.INFO))
     root.handlers.clear()
-    json_fmt: Any = SimpleNamespace(format=format_json_log)
+    human_fmt: Any = SimpleNamespace(format=format_human_log)
 
     stream = logging.StreamHandler(sys.stdout)
     stream.addFilter(_filter)
-    stream.setFormatter(
-        json_fmt
-        if app_env in {"staging", "production"}
-        else logging.Formatter(
-            "%(asctime)s | %(levelname)-8s | req=%(request_id)s | %(name)s | %(message)s"
-        )
-    )
+    stream.setFormatter(human_fmt)
     root.addHandler(stream)
 
     if log_to_file:
@@ -131,11 +242,24 @@ def configure_logging(
             target, maxBytes=log_max_bytes, backupCount=log_backup_count, encoding="utf-8"
         )
         fh.addFilter(_filter)
-        fh.setFormatter(json_fmt)
+        fh.setFormatter(human_fmt)
         root.addHandler(fh)
 
-    for noisy in ("httpx", "httpcore", "sentence_transformers", "uvicorn.access"):
+    for noisy in (
+        "httpx",
+        "httpx2",
+        "httpcore",
+        "sentence_transformers",
+        "primp",
+        "rquest",
+        "ddgs",
+        "duckduckgo_search",
+        "uvicorn.access",
+        "qdrant_client",
+        "groq",
+    ):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +351,9 @@ def build_app_deps(
         "llm": chat_llm,
         "qdrant_client": client,
         "rag_graph": graph,
+        "backend_stopped": False,
+        "api_removed": False,
+        "_saved_groq_api_key": settings.groq_api_key,
     }
 
 
@@ -235,6 +362,7 @@ def get_deps(request: Request) -> dict[str, Any]:
 
 
 async def get_current_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     deps: Annotated[dict[str, Any], Depends(get_deps)],
 ) -> dict[str, Any]:
@@ -254,7 +382,7 @@ async def get_current_user(
         if user is None:
             user = await find_user(db_path, raw_api_key=token)
         if user is None:
-            raise AppError(401, "UNAUTHORIZED", "Invalid or expired credentials.")
+            raise AppError(401, "UNAUTHORIZED", "Your login session is invalid or has expired.")
     elif settings.app_env == "development" and settings.allow_dev_user_fallback:
         user = await ensure_api_user(
             db_path,
@@ -265,8 +393,14 @@ async def get_current_user(
             role=UserRole.USER,
         )
     else:
-        raise AppError(401, "UNAUTHORIZED", "Missing Bearer authentication token.")
+        raise AppError(401, "UNAUTHORIZED", "You must sign in before performing this action.")
     user_id_ctx.set(user["user_id"])
+    user_email_ctx.set(user["email"])
+    request.state.user_id = user["user_id"]
+    request.state.user_email = user["email"]
+    if (req_log := request_log_ctx.get()) is not None:
+        req_log["user_id"] = user["user_id"]
+        req_log["user_email"] = user["email"]
     return user
 
 
@@ -320,15 +454,40 @@ def create_app(settings: Settings | None = None, *, deps: dict[str, Any] | None 
         app_instance.state.deps = active
         await ensure_collection(active["qdrant_client"], cfg)
         now = datetime.now(UTC).isoformat()
+        interrupted_docs: list[tuple[str, str, str | None]] = []
         async with db_transaction(active["db_path"]) as data:
+            emails_by_uid = {u["user_id"]: u["email"] for u in data["users"]}
             for doc in data["documents"]:
                 if doc["status"] in {DocumentStatus.PENDING.value, DocumentStatus.PROCESSING.value}:
                     doc.update(
                         status=DocumentStatus.FAILED.value,
                         error_code="WORKER_INTERRUPTED",
-                        error_message="Server restarted before ingestion completed.",
+                        error_message="Server restarted before indexing completed.",
                         updated_at=now,
                     )
+                    interrupted_docs.append(
+                        (
+                            str(doc.get("filename") or doc["document_id"]),
+                            str(doc["document_id"]),
+                            emails_by_uid.get(doc.get("user_id", "")),
+                        )
+                    )
+        for fname, did, owner_email in interrupted_docs:
+            log_event(
+                logger,
+                logging.WARNING,
+                area="Document Indexing",
+                user_email=owner_email,
+                summary=(
+                    f"Document '{fname}' was marked Failed because the server restarted before "
+                    "indexing finished."
+                ),
+                details={
+                    "Filename": fname,
+                    "Document ID": did,
+                    "Recovery Action": "Marked as FAILED so the user can re-upload if needed",
+                },
+            )
         if cfg.app_env == "development":
             await ensure_api_user(
                 active["db_path"],
@@ -345,7 +504,24 @@ def create_app(settings: Settings | None = None, *, deps: dict[str, Any] | None 
                 full_name="System Admin",
                 role=UserRole.ADMIN,
             )
+        log_event(
+            logger,
+            logging.INFO,
+            area="System",
+            summary=f"Application started in {cfg.app_env} mode and is ready for requests.",
+            details={
+                "Vector Search Collection": cfg.qdrant_collection_name,
+                "AI Chat Model": cfg.llm_model,
+                "Web Search Enabled": "Yes" if cfg.web_search_enabled else "No",
+                "Demo Accounts": (
+                    f"{cfg.dev_bootstrap_email}, {cfg.admin_bootstrap_email}"
+                    if cfg.app_env == "development"
+                    else "Disabled"
+                ),
+            },
+        )
         yield
+        log_event(logger, logging.INFO, area="System", summary="Application shut down cleanly.")
         with contextlib.suppress(Exception):
             active["qdrant_client"].close()
 
@@ -353,12 +529,35 @@ def create_app(settings: Settings | None = None, *, deps: dict[str, Any] | None 
         title="Grounded RAG & LangGraph Assistant API", version=cfg.app_version, lifespan=lifespan
     )
 
+    def _describe_route(method: str, path: str) -> str:
+        if path.endswith("/ready"):
+            return "System readiness check"
+        if path.endswith("/auth/login"):
+            return "Sign-in attempt"
+        if path.endswith("/auth/register"):
+            return "Account registration"
+        if path.endswith("/documents/upload"):
+            return "Document upload"
+        if path.endswith("/chat/ask"):
+            return "AI question request"
+        if path.endswith("/chat/sessions"):
+            return "Chat session request"
+        if "/admin/" in path:
+            return "Admin dashboard request"
+        if "/documents/" in path:
+            return "Document request"
+        return f"{method} {path}"
+
     @fastapi_app.middleware("http")
     async def request_context(request: Request, call_next: Any) -> Response:
         req_id = request.headers.get("X-Request-ID", "").strip()
         if not re.match(r"^[A-Za-z0-9\-_]{8,64}$", req_id):
             req_id = uuid.uuid4().hex[:16]
-        t1, t2 = request_id_ctx.set(req_id), user_id_ctx.set(None)
+        t1 = request_id_ctx.set(req_id)
+        t2 = user_id_ctx.set(None)
+        t3 = user_email_ctx.set(None)
+        req_log: dict[str, Any] = {"user_id": None, "user_email": None, "handled": False}
+        t4 = request_log_ctx.set(req_log)
         request.state.request_id = req_id
         started, status_code = time.perf_counter(), 500
         try:
@@ -366,11 +565,87 @@ def create_app(settings: Settings | None = None, *, deps: dict[str, Any] | None 
             status_code = response.status_code
         finally:
             ms = int((time.perf_counter() - started) * 1000)
-            logging.getLogger("app.http").info(
-                "%s %s -> %s (%d ms)", request.method, request.url.path, status_code, ms
+            path = request.url.path
+            uid = req_log.get("user_id") or getattr(request.state, "user_id", None)
+            uemail = req_log.get("user_email") or getattr(request.state, "user_email", None)
+            handled = bool(req_log.get("handled") or getattr(request.state, "log_handled", False))
+            err_code = req_log.get("error_code") or getattr(request.state, "error_code", None)
+            err_msg = req_log.get("error_message") or getattr(request.state, "error_message", None)
+            is_routine_get = (
+                request.method == "GET"
+                and status_code < 400
+                and (
+                    path.endswith(
+                        (
+                            "/health",
+                            "/ready",
+                            "/auth/me",
+                            "/documents",
+                            "/admin/users",
+                            "/admin/logs",
+                            "/runtime",
+                        )
+                    )
+                    or path.startswith(
+                        (
+                            f"{cfg.api_prefix}/documents/",
+                            f"{cfg.api_prefix}/chat/sessions/",
+                            f"{cfg.api_prefix}/admin/logs/",
+                        )
+                    )
+                )
             )
+            is_browser_probe = status_code == 404 and path in {"/", "/favicon.ico"}
+
+            if not handled and not is_routine_get and not is_browser_probe:
+                action_label = _describe_route(request.method, path)
+                if status_code >= 400:
+                    status_name = _STATUS_LABELS.get(status_code, f"HTTP {status_code}")
+                    area = "Security / Access" if status_code in {401, 403} else (
+                        "System Error" if status_code >= 500 else "Request Issue"
+                    )
+                    level = logging.ERROR if status_code >= 500 else logging.WARNING
+                    reason = err_msg or "The request could not be completed."
+                    log_event(
+                        logging.getLogger("app.http"),
+                        level,
+                        area=area,
+                        user_id=uid,
+                        user_email=uemail,
+                        request_id=req_id,
+                        summary=f"{action_label} failed ({status_code} {status_name}): {reason}",
+                        details={
+                            "Action": action_label,
+                            "Endpoint": f"{request.method} {path}",
+                            "Outcome": f"Failed ({status_code} - {status_name})",
+                            "Error Code": err_code,
+                            "Reason": reason,
+                            "Time Taken": f"{ms} ms",
+                        },
+                    )
+                else:
+                    log_event(
+                        logging.getLogger("app.http"),
+                        logging.INFO,
+                        area="Web Request",
+                        user_id=uid,
+                        user_email=uemail,
+                        request_id=req_id,
+                        summary=f"{action_label} completed successfully ({ms} ms).",
+                        details={
+                            "Endpoint": f"{request.method} {path}",
+                            "Status": str(status_code),
+                            "Time Taken": f"{ms} ms",
+                        },
+                    )
+            else:
+                logging.getLogger("app.http").debug(
+                    "%s %s -> %s (%d ms)", request.method, path, status_code, ms
+                )
             request_id_ctx.reset(t1)
             user_id_ctx.reset(t2)
+            user_email_ctx.reset(t3)
+            request_log_ctx.reset(t4)
         response.headers["X-Request-ID"] = req_id
         return response
 
@@ -389,6 +664,11 @@ def create_app(settings: Settings | None = None, *, deps: dict[str, Any] | None 
 
     @fastapi_app.exception_handler(AppError)
     async def on_app_err(req: Request, exc: AppError) -> JSONResponse:
+        req.state.error_code = exc.code
+        req.state.error_message = exc.message
+        if (req_log := request_log_ctx.get()) is not None:
+            req_log["error_code"] = exc.code
+            req_log["error_message"] = exc.message
         return _err_resp(req, exc.status_code, exc.code, exc.message)
 
     @fastapi_app.exception_handler(RequestValidationError)
@@ -396,12 +676,36 @@ def create_app(settings: Settings | None = None, *, deps: dict[str, Any] | None 
         first = exc.errors()[0] if exc.errors() else {}
         loc = ".".join(str(p) for p in first.get("loc", []))
         msg = f"{loc}: {first.get('msg', 'Invalid payload.')}" if loc else "Invalid payload."
+        req.state.error_code = "REQUEST_VALIDATION_ERROR"
+        req.state.error_message = msg
+        if (req_log := request_log_ctx.get()) is not None:
+            req_log["error_code"] = "REQUEST_VALIDATION_ERROR"
+            req_log["error_message"] = msg
         return _err_resp(req, 422, "REQUEST_VALIDATION_ERROR", msg)
 
     @fastapi_app.exception_handler(Exception)
     async def on_unhandled(req: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled error for %s %s", req.method, req.url.path)
-        _ = exc
+        req.state.error_code = "INTERNAL_SERVER_ERROR"
+        req.state.error_message = f"Unexpected internal error ({type(exc).__name__})."
+        req.state.log_handled = True
+        log_event(
+            logger,
+            logging.ERROR,
+            area="System Error",
+            user_id=getattr(req.state, "user_id", None) or user_id_ctx.get(),
+            user_email=getattr(req.state, "user_email", None) or user_email_ctx.get(),
+            request_id=getattr(req.state, "request_id", None),
+            summary=(
+                f"Unexpected error during {_describe_route(req.method, req.url.path)}: "
+                f"{type(exc).__name__}."
+            ),
+            details={
+                "Endpoint": f"{req.method} {req.url.path}",
+                "Error Type": type(exc).__name__,
+                "Message": str(exc) or "No error message provided",
+            },
+            exc_info=True,
+        )
         return _err_resp(
             req, 500, "INTERNAL_SERVER_ERROR", "An unexpected internal error occurred."
         )

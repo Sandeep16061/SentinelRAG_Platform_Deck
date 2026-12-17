@@ -29,7 +29,7 @@ from pydantic import SecretStr
 from qdrant_client import QdrantClient
 from qdrant_client import models as qm
 
-from app.main import AppError
+from app.main import AppError, log_event
 from app.validation import (
     ChatMode,
     ClaimVerificationSchema,
@@ -141,8 +141,9 @@ async def add_chunks(
     try:
         await store.aadd_documents(docs, ids=ids)
     except Exception as exc:
-        logger.exception("Qdrant upsert failed for document_id=%s", document_id)
-        raise AppError(502, "QDRANT_UPSERT_ERROR", "Failed to store chunk embeddings.") from exc
+        raise AppError(
+            502, "QDRANT_UPSERT_ERROR", "Failed to store document text into vector search."
+        ) from exc
 
 
 async def search_chunks(
@@ -178,7 +179,14 @@ async def search_chunks(
             query=query, k=top_k * 2, filter=qm.Filter(must=conds), score_threshold=score_threshold
         )
     except Exception as exc:
-        logger.exception("Qdrant search failed for user_id=%s", user_id)
+        log_event(
+            logger,
+            logging.ERROR,
+            area="Vector Search",
+            summary="Could not search uploaded documents in the vector database.",
+            details={"Reason": f"{type(exc).__name__}: {exc}"},
+            mark_handled=False,
+        )
         raise AppError(502, "QDRANT_SEARCH_ERROR", "Vector search failed in Qdrant.") from exc
 
     results: list[dict[str, Any]] = []
@@ -482,10 +490,11 @@ async def search_web(
     query: str, *, max_results: int = 5, timeout_seconds: float = 8.0
 ) -> list[dict[str, Any]]:
     """Strip conversational search fillers and query DDGS safely for HTTP/HTTPS snippets."""
+    cleaned = _FILLER_RE.sub("", query.strip()).strip() or query.strip()
 
-    def _run() -> list[dict[str, Any]]:
-        cleaned = _FILLER_RE.sub("", query.strip()).strip() or query.strip()
+    def _run() -> tuple[list[dict[str, Any]], Exception | None]:
         ddgs = DDGS(timeout=max(1, int(timeout_seconds)))
+        last_err: Exception | None = None
         for backend in ("yahoo,duckduckgo,wikipedia", "auto", "wikipedia,brave,mojeek"):
             try:
                 raw = ddgs.text(
@@ -494,7 +503,8 @@ async def search_web(
                     safesearch="moderate",
                     backend=backend,
                 )
-            except Exception:
+            except Exception as exc:
+                last_err = exc
                 continue
             results: list[dict[str, Any]] = []
             seen: set[str] = set()
@@ -520,14 +530,32 @@ async def search_web(
                     }
                 )
                 if len(results) >= max_results:
-                    return results
+                    return results, None
             if results:
-                return results
-        return []
+                return results, None
+        return [], last_err
 
     try:
-        return await asyncio.wait_for(asyncio.to_thread(_run), timeout=timeout_seconds + 4)
-    except Exception:
+        found, err = await asyncio.wait_for(asyncio.to_thread(_run), timeout=timeout_seconds + 4)
+        if not found and err is not None:
+            log_event(
+                logger,
+                logging.WARNING,
+                area="Live Web Search",
+                summary=f"Live web search returned no results for '{cleaned}'.",
+                details={"Query": cleaned, "Reason": f"{type(err).__name__}: {err}"},
+                mark_handled=False,
+            )
+        return found
+    except Exception as exc:
+        log_event(
+            logger,
+            logging.WARNING,
+            area="Live Web Search",
+            summary=f"Live web search timed out or failed for '{cleaned}'.",
+            details={"Query": cleaned, "Reason": f"{type(exc).__name__}: {exc}"},
+            mark_handled=False,
+        )
         return []
 
 

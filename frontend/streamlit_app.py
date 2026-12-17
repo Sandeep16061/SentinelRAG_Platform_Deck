@@ -1,10 +1,12 @@
 """Streamlit UI with Login/Signup, Minimized RAG Chat, and Admin Logs Explorer."""
 
+import html
 import os
 import time
 from typing import Any
 
 import httpx
+import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -42,6 +44,18 @@ def _extract_error(resp: httpx.Response) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _request(
+    method: str, path: str, *, timeout: float = 10.0, auth: bool = True, **kwargs: Any
+) -> Any:
+    if auth:
+        kwargs.setdefault("headers", _headers())
+    with _http_client(timeout=timeout) as client:
+        resp = client.request(method, _api_url(path), **kwargs)
+        if resp.status_code >= 400:
+            raise RuntimeError(_extract_error(resp))
+        return resp.json()
+
+
 def fetch_health() -> tuple[bool, dict[str, Any]]:
     try:
         with _http_client(timeout=5.0) as client:
@@ -52,79 +66,53 @@ def fetch_health() -> tuple[bool, dict[str, Any]]:
 
 
 def api_login(email: str, password: str) -> dict[str, Any]:
-    with _http_client(timeout=10.0) as client:
-        resp = client.post(_api_url("/auth/login"), json={"email": email, "password": password})
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request(
+        "POST", "/auth/login", auth=False, json={"email": email, "password": password}
+    )
 
 
 def api_register(email: str, password: str, full_name: str | None) -> dict[str, Any]:
-    with _http_client(timeout=10.0) as client:
-        resp = client.post(
-            _api_url("/auth/register"),
-            json={"email": email, "password": password, "full_name": full_name or None},
-        )
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request(
+        "POST",
+        "/auth/register",
+        auth=False,
+        json={"email": email, "password": password, "full_name": full_name or None},
+    )
 
 
 def fetch_documents() -> list[dict[str, Any]]:
-    with _http_client(timeout=10.0) as client:
-        resp = client.get(_api_url("/documents"), headers=_headers(), params={"limit": 100})
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return list(resp.json().get("items", []))
+    return list(_request("GET", "/documents", params={"limit": 100}).get("items", []))
 
 
 def upload_document(file_name: str, file_bytes: bytes, content_type: str) -> dict[str, Any]:
-    with _http_client(timeout=30.0) as client:
-        resp = client.post(
-            _api_url("/documents/upload"),
-            headers=_headers(),
-            files={"file": (file_name, file_bytes, content_type or "application/octet-stream")},
-        )
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request(
+        "POST",
+        "/documents/upload",
+        timeout=30.0,
+        files={"file": (file_name, file_bytes, content_type or "application/octet-stream")},
+    )
 
 
 def poll_document_until_done(document_id: str, timeout_s: float = 45.0) -> dict[str, Any]:
     deadline = time.monotonic() + timeout_s
-    with _http_client(timeout=10.0) as client:
-        while time.monotonic() < deadline:
-            resp = client.get(_api_url(f"/documents/{document_id}"), headers=_headers())
-            if resp.status_code >= 400:
-                raise RuntimeError(_extract_error(resp))
-            data = resp.json()
-            if data.get("status") in {"COMPLETED", "FAILED"}:
-                return data
-            time.sleep(0.8)
+    while time.monotonic() < deadline:
+        data = _request("GET", f"/documents/{document_id}")
+        if data.get("status") in {"COMPLETED", "FAILED"}:
+            return data
+        time.sleep(0.8)
     raise TimeoutError("Document processing timed out while polling status.")
 
 
 def delete_document(document_id: str) -> None:
-    with _http_client(timeout=15.0) as client:
-        resp = client.delete(_api_url(f"/documents/{document_id}"), headers=_headers())
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
+    _request("DELETE", f"/documents/{document_id}", timeout=15.0)
 
 
 def create_session(title: str | None = None) -> dict[str, Any]:
-    with _http_client(timeout=10.0) as client:
-        resp = client.post(_api_url("/chat/sessions"), headers=_headers(), json={"title": title})
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request("POST", "/chat/sessions", json={"title": title})
 
 
 def fetch_session(session_id: str) -> dict[str, Any]:
-    with _http_client(timeout=10.0) as client:
-        resp = client.get(_api_url(f"/chat/sessions/{session_id}"), headers=_headers())
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request("GET", f"/chat/sessions/{session_id}")
 
 
 def ask_question(
@@ -145,20 +133,11 @@ def ask_question(
         payload["session_id"] = session_id
     if document_ids:
         payload["document_ids"] = document_ids
-
-    with _http_client(timeout=60.0) as client:
-        resp = client.post(_api_url("/chat/ask"), headers=_headers(), json=payload)
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request("POST", "/chat/ask", timeout=60.0, json=payload)
 
 
 def fetch_admin_users() -> dict[str, Any]:
-    with _http_client(timeout=10.0) as client:
-        resp = client.get(_api_url("/admin/users"), headers=_headers())
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request("GET", "/admin/users")
 
 
 def fetch_admin_logs(
@@ -178,19 +157,39 @@ def fetch_admin_logs(
         params["request_id"] = request_id
     if search:
         params["search"] = search
-    with _http_client(timeout=10.0) as client:
-        resp = client.get(_api_url("/admin/logs"), headers=_headers(), params=params)
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request("GET", "/admin/logs", params=params)
 
 
 def fetch_individual_log(log_id: str) -> dict[str, Any]:
-    with _http_client(timeout=10.0) as client:
-        resp = client.get(_api_url(f"/admin/logs/{log_id}"), headers=_headers())
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
+    return _request("GET", f"/admin/logs/{log_id}")
+
+
+def fetch_runtime_status() -> dict[str, Any]:
+    return _request("GET", "/runtime")
+
+
+def run_admin_simulation(action: str) -> dict[str, Any]:
+    return _request("POST", "/runtime", json={"action": action})
+
+
+_LEVEL_STYLES: dict[str, tuple[str, str, str]] = {
+    "CRITICAL": ("#9f1239", "#fff1f2", "#fb7185"),
+    "ERROR": ("#dc2626", "#ffffff", "#fca5a5"),
+    "WARNING": ("#d97706", "#ffffff", "#fcd34d"),
+    "INFO": ("#0284c7", "#ffffff", "#7dd3fc"),
+    "DEBUG": ("#475569", "#f8fafc", "#94a3b8"),
+}
+
+
+def _level_badge(level: str, label: str | None = None) -> str:
+    lvl = level.upper()
+    bg, fg, border = _LEVEL_STYLES.get(lvl, ("#475569", "#f8fafc", "#94a3b8"))
+    text = html.escape(label or lvl)
+    return (
+        f'<span style="display:inline-block;padding:2px 9px;border-radius:999px;'
+        f"background:{bg};color:{fg};border:1px solid {border};"
+        f'font-size:0.78rem;font-weight:700;letter-spacing:0.03em;">{text}</span>'
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -351,9 +350,7 @@ def render_chat_workspace(
             st.warning(f"Could not load session history: {exc}")
             st.session_state["session_id"] = None
 
-    chat_input_prompt = st.chat_input("Ask a question about your uploaded documents...")
-    queued_prompt = st.session_state.pop("queued_prompt", None)
-    if prompt := (chat_input_prompt or queued_prompt):
+    if prompt := st.chat_input("Ask a question about your uploaded documents..."):
         with st.chat_message("user"):
             st.write(prompt)
         with (
@@ -377,11 +374,15 @@ def render_chat_workspace(
 
 
 def render_admin_console() -> None:
-    st.subheader("Logs Explorer (All Logs & Individual Log Inspection)")
+    st.subheader("Activity Logs (Plain-English System Audit)")
+    st.caption(
+        "Shows every sign-in, file upload, AI answer, and error in simple everyday language "
+        "(sensitive passwords and API keys are automatically hidden)."
+    )
 
     user_options: dict[str, str | None] = {
-        "All Users (All Logs)": None,
-        "System / Anonymous (-)": "-",
+        "All Users (All Events)": None,
+        "System Events Only": "-",
     }
     try:
         users_data = fetch_admin_users()
@@ -392,15 +393,15 @@ def render_admin_console() -> None:
 
     c1, c2, c3, c4, c5 = st.columns([2.2, 1.1, 1.5, 1.8, 0.9])
     with c1:
-        selected_user_label = st.selectbox("User Scope", options=list(user_options.keys()))
+        selected_user_label = st.selectbox("Filter by Person", options=list(user_options.keys()))
     with c2:
         selected_level = st.selectbox(
-            "Level", options=["ALL", "INFO", "WARNING", "ERROR", "CRITICAL", "DEBUG"]
+            "Severity", options=["ALL", "INFO", "WARNING", "ERROR", "CRITICAL", "DEBUG"]
         )
     with c3:
-        request_filter = st.text_input("Request ID", placeholder="e.g. a1b2c3d4")
+        request_filter = st.text_input("Reference ID", placeholder="e.g. a1b2c3d4")
     with c4:
-        search_filter = st.text_input("Search Message", placeholder="keyword or route")
+        search_filter = st.text_input("Search Details", placeholder="name, file, question...")
     with c5:
         st.write("")
         if st.button("Refresh", use_container_width=True):
@@ -420,62 +421,138 @@ def render_admin_console() -> None:
 
     items = logs_data.get("items", [])
     counts = logs_data.get("level_counts", {})
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Matching Logs", logs_data.get("total", 0))
-    m2.metric("Warnings", counts.get("WARNING", 0))
-    m3.metric("Errors", counts.get("ERROR", 0) + counts.get("CRITICAL", 0))
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric("Matching Events", logs_data.get("total", 0))
+    m2.metric("Info", counts.get("INFO", 0))
+    m3.metric("Warnings", counts.get("WARNING", 0))
+    m4.metric("Errors", counts.get("ERROR", 0))
+    m5.metric("Critical", counts.get("CRITICAL", 0))
+
+    legend_html = " ".join(
+        _level_badge(lvl, f"{lvl}: {counts.get(lvl, 0)}")
+        for lvl in ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
+    )
+    st.markdown(f"**Log Level Colors:** &nbsp; {legend_html}", unsafe_allow_html=True)
 
     if not items:
-        st.info("No log entries matched the selected filters.")
+        st.info("No log events matched the selected filters.")
         return
 
+    rows = [
+        {
+            "When": item["ts"] or "-",
+            "Severity": item["level"],
+            "Category": item["logger"],
+            "Who": item.get("user_email") or (
+                "System" if item["user_id"] == "-" else item["user_id"]
+            ),
+            "What Happened": item["message"][:160],
+            "Reference ID": item["request_id"],
+            "Log ID": item["log_id"],
+        }
+        for item in items
+    ]
+    df = pd.DataFrame(rows)
+
+    def _style_log_row(row: pd.Series) -> list[str]:
+        lvl = str(row["Severity"]).upper()
+        bg, fg, _ = _LEVEL_STYLES.get(lvl, ("#475569", "#f8fafc", "#94a3b8"))
+        row_tint = {
+            "CRITICAL": "background-color: rgba(159, 18, 57, 0.22);",
+            "ERROR": "background-color: rgba(220, 38, 38, 0.16);",
+            "WARNING": "background-color: rgba(217, 119, 6, 0.14);",
+        }.get(lvl, "")
+        return [
+            f"background-color: {bg}; color: {fg}; font-weight: 700;"
+            if col == "Severity"
+            else row_tint
+            for col in row.index
+        ]
+
     st.dataframe(
-        [
-            {
-                "Log ID": item["log_id"],
-                "Timestamp": item["ts"][:19],
-                "Level": item["level"],
-                "User": item.get("user_email") or item["user_id"],
-                "Request ID": item["request_id"],
-                "Logger": item["logger"],
-                "Message": item["message"][:110],
-            }
-            for item in items
-        ],
+        df.style.apply(_style_log_row, axis=1),
         hide_index=True,
         use_container_width=True,
+        column_config={
+            "When": st.column_config.TextColumn(width="medium"),
+            "Severity": st.column_config.TextColumn(width="small"),
+            "Category": st.column_config.TextColumn(width="medium"),
+            "Who": st.column_config.TextColumn(width="medium"),
+            "What Happened": st.column_config.TextColumn(width="large"),
+        },
     )
 
-    st.markdown("#### Inspect Individual Log")
+    st.markdown("#### View Complete Event Details")
     log_choices = {
-        f"[{item['log_id']}] {item['level']} · {item.get('user_email') or item['user_id']} · "
+        f"[{item['ts'] or item['log_id']}] {item['level']} · {item['logger']} · "
+        f"{item.get('user_email') or ('System' if item['user_id'] == '-' else item['user_id'])} · "
         f"{item['message'][:65]}": item["log_id"]
         for item in items
     }
     selected_log_label = st.selectbox(
-        "Select an individual log record", options=list(log_choices.keys())
+        "Select an event to read full details", options=list(log_choices.keys())
     )
     if selected_log_label:
         try:
             detail = fetch_individual_log(log_choices[selected_log_label])
             entry = detail["entry"]
+            who_label = entry.get("user_email") or (
+                "System" if entry["user_id"] == "-" else entry["user_id"]
+            )
+            badge = _level_badge(entry["level"])
+            banner_bg, _, banner_border = _LEVEL_STYLES.get(
+                entry["level"].upper(), ("#0284c7", "#ffffff", "#7dd3fc")
+            )
+            safe_area = html.escape(str(entry["logger"]))
+            safe_msg = html.escape(str(entry["message"]))
+            st.markdown(
+                f'<div style="padding:10px 14px;border-radius:8px;'
+                f"border-left:5px solid {banner_bg};"
+                f"background:rgba(15,23,42,0.55);border:1px solid {banner_border};"
+                f'margin:6px 0 10px 0;">{badge} &nbsp; '
+                f'<strong style="font-size:0.96rem;">{safe_area}:</strong> '
+                f'<span>{safe_msg}</span></div>',
+                unsafe_allow_html=True,
+            )
+
             d1, d2, d3, d4 = st.columns(4)
-            d1.caption(f"**Log ID:** `{entry['log_id']}`")
-            d2.caption(f"**Level:** `{entry['level']}`")
-            d3.caption(f"**Request ID:** `{entry['request_id']}`")
-            d4.caption(f"**User:** `{entry.get('user_email') or entry['user_id']}`")
-            st.code(detail["raw_json"], language="json")
+            d1.caption(f"**When:** `{entry['ts'] or '-'}`")
+            d2.caption(f"**Who:** `{who_label}`")
+            d3.caption(f"**Severity:** `{entry['level']}`")
+            d4.caption(f"**Reference ID:** `{entry['request_id']}`")
+
+            extra = dict(entry.get("extra_fields") or {})
+            tech_trace = extra.pop("Technical Error Details", None) or extra.pop("exception", None)
+            if extra:
+                st.markdown("**Complete Details**")
+                for key, val in extra.items():
+                    st.markdown(f"- **{key}:** {val}")
+
+            if tech_trace:
+                with st.expander("Technical Error Traceback (for developers)", expanded=False):
+                    st.code(str(tech_trace), language="text")
+
+            raw_text = detail["raw_json"]
+            is_json = raw_text.lstrip().startswith("{")
+            with st.expander("Raw Log Record", expanded=False):
+                st.code(raw_text, language="json" if is_json else "text")
 
             correlated = detail.get("correlated_logs") or []
             if len(correlated) > 1:
                 with st.expander(
-                    f"Correlated Request Trace (`{entry['request_id']}`, {len(correlated)} events)",
-                    expanded=False,
+                    f"Related Steps in This Action (Ref: `{entry['request_id']}`, "
+                    f"{len(correlated)} steps)",
+                    expanded=True,
                 ):
                     for ev in correlated:
-                        st.caption(
-                            f"`{ev['log_id']}` · `{ev['ts']}` · **{ev['level']}** · "
-                            f"`{ev['logger']}` — {ev['message']}"
+                        ev_badge = _level_badge(ev["level"])
+                        ev_ts = html.escape(str(ev["ts"] or ev["log_id"]))
+                        ev_area = html.escape(str(ev["logger"]))
+                        ev_msg = html.escape(str(ev["message"]))
+                        st.markdown(
+                            f'<div style="margin:4px 0;"><code>{ev_ts}</code> {ev_badge} '
+                            f"<strong>{ev_area}</strong> — {ev_msg}</div>",
+                            unsafe_allow_html=True,
                         )
         except Exception as exc:
             st.error(f"Could not inspect log entry: {exc}")
@@ -519,6 +596,41 @@ def main() -> None:
             enable_web = False
             top_k = 6
         else:
+            try:
+                client_rt = fetch_runtime_status()
+            except Exception:
+                client_rt = {"api_configured": True, "backend_stopped": False}
+            client_api_ok = bool(client_rt.get("api_configured", True))
+            client_stopped = bool(client_rt.get("backend_stopped", False))
+
+            st.caption("AI API: Connected" if client_api_ok else "AI API: Disconnected")
+            if sim_msg := st.session_state.pop("client_sim_notice", None):
+                if "CRITICAL" in sim_msg:
+                    st.warning(sim_msg)
+                else:
+                    st.success(sim_msg)
+
+            backend_btn_label = "Reconnect Backend" if client_stopped else "Disconnect Backend"
+            backend_btn_action = "start_backend" if client_stopped else "stop_backend"
+            if st.button(backend_btn_label, key="client_toggle_backend", use_container_width=True):
+                try:
+                    res = run_admin_simulation(backend_btn_action)
+                    st.session_state["client_sim_notice"] = res.get("last_event", backend_btn_label)
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+
+            api_btn_label = "Reconnect API" if not client_api_ok else "Disconnect API"
+            api_btn_action = "restore_api" if not client_api_ok else "remove_api"
+            if st.button(api_btn_label, key="client_toggle_api", use_container_width=True):
+                try:
+                    res = run_admin_simulation(api_btn_action)
+                    st.session_state["client_sim_notice"] = res.get("last_event", api_btn_label)
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+
+            st.divider()
             chat_mode_label = st.selectbox(
                 "Assistant Mode",
                 options=[

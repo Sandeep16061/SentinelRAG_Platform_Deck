@@ -1,0 +1,500 @@
+[2026-12-18 02:11:14 IST] [INFO] [System] System
+  Summary: Application started in development mode and is ready for requests.
+  Details:
+    - Vector Search Collection: document_chunks
+    - AI Chat Model: openai/gpt-oss-20b
+    - Web Search Enabled: Yes
+    - Demo Accounts: dev@local.dev, admin@local.dev
+
+[2026-12-18 02:11:39 IST] [INFO] [Sign In] User: admin@local.dev | Ref: a3dc0a01d2234289
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 02:11:50 IST] [WARNING] [Live Web Search] User: admin@local.dev | Ref: 43122470bd724f80
+  Summary: Live web search responded slowly (8.2s) and switched to a backup search source.
+  Details:
+    - Event Type: Sample Warning
+    - Suggested Action: Monitor internet speed if search stays slow
+    - Triggered By: admin@local.dev
+
+[2026-12-18 02:11:51 IST] [ERROR] [Document Indexing] User: admin@local.dev | Ref: 95085da3e5594e50
+  Summary: Could not process 'sample_broken.pdf': file appears corrupted or password-protected.
+  Details:
+    - Event Type: Sample Error
+    - Error Code: CORRUPT_DOCUMENT
+    - Suggested Action: Ask the user to upload an unlocked readable file
+    - Triggered By: admin@local.dev
+
+[2026-12-18 02:11:53 IST] [CRITICAL] [AI Service (API Key)] User: admin@local.dev | Ref: 9b888bd5be7b4e1a
+  Summary: CRITICAL: AI API key was removed — AI question answering is offline until restored.
+  Details:
+    - Action: Remove API
+    - Impact: New chat questions will fail with API_KEY_MISSING (HTTP 502)
+    - How to Fix: Click 'Restore API' in the Admin panel
+    - Triggered By: admin@local.dev
+
+[2026-12-18 02:11:54 IST] [CRITICAL] [System Outage] User: admin@local.dev | Ref: d3821414ad374395
+  Summary: CRITICAL: Backend service stopped — user chat, uploads, and readiness checks are offline.
+  Details:
+    - Action: Stop Backend
+    - Impact: Readiness check returns 503 Not Ready; document & AI requests pause
+    - How to Fix: Click 'Start Backend' in the Admin panel
+    - Triggered By: admin@local.dev
+
+[2026-12-18 02:11:54 IST] [ERROR] [System Error] System | Ref: 1bd64309d8074ee2
+  Summary: GET /api/v1/ready failed (503 Service Unavailable): The request could not be completed.
+  Details:
+    - Action: GET /api/v1/ready
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Reason: The request could not be completed.
+    - Time Taken: 0 ms
+
+[2026-12-18 02:12:13 IST] [ERROR] [System Error] System | Ref: a4ed738780044a07
+  Summary: GET /api/v1/ready failed (503 Service Unavailable): The request could not be completed.
+  Details:
+    - Action: GET /api/v1/ready
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Reason: The request could not be completed.
+    - Time Taken: 1 ms
+
+[2026-12-18 02:12:14 IST] [ERROR] [System Error] System | Ref: f7eaef6480574da3
+  Summary: GET /api/v1/ready failed (503 Service Unavailable): The request could not be completed.
+  Details:
+    - Action: GET /api/v1/ready
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Reason: The request could not be completed.
+    - Time Taken: 0 ms
+
+[2026-12-18 02:12:14 IST] [INFO] [AI Service (API Key)] User: admin@local.dev | Ref: e82888b0ffb34de7
+  Summary: AI API key was restored — AI question answering is back online.
+  Details:
+    - Action: Restore API
+    - Status: AI Service Active
+    - Triggered By: admin@local.dev
+
+[2026-12-18 02:12:14 IST] [ERROR] [System Error] System | Ref: 7e880cc5c98b4ef7
+  Summary: GET /api/v1/ready failed (503 Service Unavailable): The request could not be completed.
+  Details:
+    - Action: GET /api/v1/ready
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Reason: The request could not be completed.
+    - Time Taken: 0 ms
+
+[2026-12-18 02:12:15 IST] [ERROR] [System Error] System | Ref: bfe1a755872a4a1f
+  Summary: GET /api/v1/ready failed (503 Service Unavailable): The request could not be completed.
+  Details:
+    - Action: GET /api/v1/ready
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Reason: The request could not be completed.
+    - Time Taken: 0 ms
+
+[2026-12-18 02:12:15 IST] [INFO] [System Outage] User: admin@local.dev | Ref: 2c9a45bf7bc5457e
+  Summary: Backend service started — all document, search, and AI features are online.
+  Details:
+    - Action: Start Backend
+    - Status: Backend Ready (HTTP 200)
+    - Triggered By: admin@local.dev
+
+[2026-12-18 02:12:22 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 11eff297a24e41c7
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 02:12:32 IST] [INFO] [Sign In] User: dev@local.dev | Ref: e05cae696f90425f
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 02:13:05 IST] [INFO] [System] System
+  Summary: Application started in development mode and is ready for requests.
+  Details:
+    - Vector Search Collection: document_chunks
+    - AI Chat Model: openai/gpt-oss-20b
+    - Web Search Enabled: Yes
+    - Demo Accounts: dev@local.dev, admin@local.dev
+
+[2026-12-18 02:13:26 IST] [INFO] [Sign In] User: admin@local.dev | Ref: dd92884a2cab46f0
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 02:13:27 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 0d50c4ab304a48be
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 02:13:40 IST] [WARNING] [AI Models] User: dev@local.dev | Ref: a0ba2686006e4f78
+  Summary: Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+[2026-12-18 02:13:40 IST] [CRITICAL] [System Outage] User: admin@local.dev | Ref: 831068b368004b2e
+  Summary: CRITICAL: Backend service stopped — user chat, uploads, and readiness checks are offline.
+  Details:
+    - Action: Stop Backend
+    - Impact: Readiness check returns 503 Not Ready; document & AI requests pause
+    - How to Fix: Click 'Start Backend' in the Admin panel
+    - Triggered By: admin@local.dev
+
+[2026-12-18 02:13:40 IST] [ERROR] [System Error] System | Ref: 1073517ebc5a4ac0
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:13:40 IST] [INFO] [AI Chat & Research] User: dev@local.dev | Ref: a0ba2686006e4f78
+  Summary: Asked "hello" -> Answered directly from AI general knowledge via openai/gpt-oss-20b (4.80s).
+  Details:
+    - Question: hello
+    - Assistant Mode: Hybrid (Documents + Live Web + AI)
+    - Outcome: Answered directly from AI general knowledge
+    - Document Sources: None used
+    - Web Sources: None used
+    - Fact Check: Not needed for this mode
+    - AI Model Used: openai/gpt-oss-20b
+    - Steps Completed: Understand Question -> Search Documents -> Write Answer -> Verify Claims
+    - Time Taken: 4.80 seconds
+    - Session ID: 0c22f0d7-a19f-443e-a0eb-b3e810c8737f
+    - Answer Preview: Hello! How can I help you today?
+
+[2026-12-18 02:13:45 IST] [ERROR] [System Error] System | Ref: a519067006f04f3d
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:13:52 IST] [ERROR] [System Error] System | Ref: 2f5a41dc72b64e56
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:13:52 IST] [INFO] [System Outage] User: admin@local.dev | Ref: 37f1979f203c4425
+  Summary: Backend service started — all document, search, and AI features are online.
+  Details:
+    - Action: Start Backend
+    - Status: Backend Ready (HTTP 200)
+    - Triggered By: admin@local.dev
+
+[2026-12-18 02:13:54 IST] [INFO] [Sign In] User: admin@local.dev | Ref: f080d14733f14599
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 02:14:45 IST] [INFO] [Sign In] User: dev@local.dev | Ref: ec94374dc9f648a6
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 02:16:11 IST] [INFO] [System] System
+  Summary: Application started in development mode and is ready for requests.
+  Details:
+    - Vector Search Collection: document_chunks
+    - AI Chat Model: openai/gpt-oss-20b
+    - Web Search Enabled: Yes
+    - Demo Accounts: dev@local.dev, admin@local.dev
+
+[2026-12-18 02:16:41 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 602373a508b94fa0
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 02:16:48 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: 290885386d3a4a87
+  Summary: CRITICAL: AI API key was removed — AI question answering is offline until restored.
+  Details:
+    - Action: Disconnect / Remove API
+    - Impact: New chat questions will fail with API_KEY_MISSING (HTTP 502)
+    - How to Fix: Click 'Reconnect API' (client sidebar) or 'Restore API' (Admin)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:16:56 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 4477f2de782c4233
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 02:17:02 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: f3e6863b69e84da9
+  Summary: CRITICAL: Failed to answer "helllo" because AI API key is removed.
+  Details:
+    - Question: helllo
+    - Error Code: API_KEY_MISSING
+    - Reason: AI API key was removed from runtime settings
+
+[2026-12-18 02:17:04 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: d8fce9d3d6fe44c9
+  Summary: CRITICAL: Failed to answer "What is AI?" because AI API key is removed.
+  Details:
+    - Question: What is AI?
+    - Error Code: API_KEY_MISSING
+    - Reason: AI API key was removed from runtime settings
+
+[2026-12-18 02:17:04 IST] [INFO] [AI Service (API Key)] User: dev@local.dev | Ref: ad59e2e2e13a4725
+  Summary: AI API key was restored — AI question answering is back online.
+  Details:
+    - Action: Restore API
+    - Status: AI Service Active
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:17:13 IST] [WARNING] [AI Models] User: dev@local.dev | Ref: 4d2f3024126d4894
+  Summary: Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+[2026-12-18 02:17:13 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: ebbc69eb7b4e4b58
+  Summary: CRITICAL: AI API key was removed — AI question answering is offline until restored.
+  Details:
+    - Action: Disconnect / Remove API
+    - Impact: New chat questions will fail with API_KEY_MISSING (HTTP 502)
+    - How to Fix: Click 'Reconnect API' (client sidebar) or 'Restore API' (Admin)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:17:14 IST] [INFO] [AI Chat & Research] User: dev@local.dev | Ref: 4d2f3024126d4894
+  Summary: Asked "hello" -> Answered directly from AI general knowledge via openai/gpt-oss-20b (4.74s).
+  Details:
+    - Question: hello
+    - Assistant Mode: Hybrid (Documents + Live Web + AI)
+    - Outcome: Answered directly from AI general knowledge
+    - Document Sources: None used
+    - Web Sources: None used
+    - Fact Check: Not needed for this mode
+    - AI Model Used: openai/gpt-oss-20b
+    - Steps Completed: Understand Question -> Search Documents -> Write Answer -> Verify Claims
+    - Time Taken: 4.74 seconds
+    - Session ID: a58dcc8d-1831-4fd9-9dc6-93514e52a792
+    - Answer Preview: Hello! How can I help you today?
+
+[2026-12-18 02:17:17 IST] [CRITICAL] [System Outage] User: dev@local.dev | Ref: c128817b2f95444d
+  Summary: CRITICAL: Backend service stopped — user chat, uploads, and readiness checks are offline.
+  Details:
+    - Action: Disconnect / Stop Backend
+    - Impact: Readiness check returns 503 Not Ready; document & AI requests pause
+    - How to Fix: Click 'Reconnect Backend' (client sidebar) or 'Start Backend' (Admin)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:17:17 IST] [ERROR] [System Error] System | Ref: 975a09590d4f472c
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:17:22 IST] [ERROR] [System Error] System | Ref: 5c353dc9e5da4b67
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:17:22 IST] [ERROR] [System Outage] User: dev@local.dev | Ref: 6b104bfc2fd44e5f
+  Summary: Blocked question "hi": backend service is currently stopped.
+  Details:
+    - Question: hi
+    - Error Code: BACKEND_STOPPED
+
+[2026-12-18 02:17:26 IST] [ERROR] [System Error] System | Ref: 75f36f5baa504be4
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:17:26 IST] [INFO] [System Outage] User: dev@local.dev | Ref: 97901251531e4165
+  Summary: Backend service started — all document, search, and AI features are online.
+  Details:
+    - Action: Start Backend
+    - Status: Backend Ready (HTTP 200)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:17:29 IST] [INFO] [AI Service (API Key)] User: dev@local.dev | Ref: 5c606c7277c44d43
+  Summary: AI API key was restored — AI question answering is back online.
+  Details:
+    - Action: Restore API
+    - Status: AI Service Active
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:17:32 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: 38386d3ca0f74c10
+  Summary: CRITICAL: AI API key was removed — AI question answering is offline until restored.
+  Details:
+    - Action: Disconnect / Remove API
+    - Impact: New chat questions will fail with API_KEY_MISSING (HTTP 502)
+    - How to Fix: Click 'Reconnect API' (client sidebar) or 'Restore API' (Admin)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:17:36 IST] [INFO] [Sign In] User: admin@local.dev | Ref: b4dad5e8a8164bb3
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 02:17:38 IST] [INFO] [AI Service (API Key)] User: dev@local.dev | Ref: c2fb5eca09064632
+  Summary: AI API key was restored — AI question answering is back online.
+  Details:
+    - Action: Restore API
+    - Status: AI Service Active
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:17:48 IST] [CRITICAL] [System Outage] User: dev@local.dev | Ref: a532aa31f7ec42bd
+  Summary: CRITICAL: Backend service stopped — user chat, uploads, and readiness checks are offline.
+  Details:
+    - Action: Disconnect / Stop Backend
+    - Impact: Readiness check returns 503 Not Ready; document & AI requests pause
+    - How to Fix: Click 'Reconnect Backend' (client sidebar) or 'Start Backend' (Admin)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:17:48 IST] [ERROR] [System Error] System | Ref: fe102ad89a894577
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:17:51 IST] [ERROR] [System Error] System | Ref: f7ba187c33e94807
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:17:59 IST] [ERROR] [System Error] System | Ref: 3bb57872d5a84c6b
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:18:09 IST] [ERROR] [System Error] System | Ref: 0181085984014291
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:18:09 IST] [ERROR] [System Outage] User: dev@local.dev | Ref: 79602ef0c69e4e1f
+  Summary: Blocked question "Hello": backend service is currently stopped.
+  Details:
+    - Question: Hello
+    - Error Code: BACKEND_STOPPED
+
+[2026-12-18 02:18:14 IST] [ERROR] [System Error] System | Ref: 54a626ddee584d7a
+  Summary: System readiness check failed (503 Service Unavailable): Backend service was stopped by administrator (simulated outage).
+  Details:
+    - Action: System readiness check
+    - Endpoint: GET /api/v1/ready
+    - Outcome: Failed (503 - Service Unavailable)
+    - Error Code: BACKEND_STOPPED
+    - Reason: Backend service was stopped by administrator (simulated outage).
+    - Time Taken: 0 ms
+
+[2026-12-18 02:18:14 IST] [INFO] [System Outage] User: dev@local.dev | Ref: 4b0503226fa147e3
+  Summary: Backend service started — all document, search, and AI features are online.
+  Details:
+    - Action: Start Backend
+    - Status: Backend Ready (HTTP 200)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 02:18:22 IST] [INFO] [Sign In] User: admin@local.dev | Ref: e0e3e53605334d50
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 02:19:19 IST] [INFO] [System] System
+  Summary: Application started in development mode and is ready for requests.
+  Details:
+    - Vector Search Collection: document_chunks
+    - AI Chat Model: openai/gpt-oss-20b
+    - Web Search Enabled: Yes
+    - Demo Accounts: dev@local.dev, admin@local.dev
+
+[2026-12-18 02:19:48 IST] [INFO] [Sign In] User: admin@local.dev | Ref: 99a5bdf8ab944b5e
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 02:20:01 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 1e4bc9d27f034d83
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 02:24:32 IST] [INFO] [System] System
+  Summary: Application started in development mode and is ready for requests.
+  Details:
+    - Vector Search Collection: document_chunks
+    - AI Chat Model: openai/gpt-oss-20b
+    - Web Search Enabled: Yes
+    - Demo Accounts: dev@local.dev, admin@local.dev
+
+[2026-12-18 02:25:15 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 9fa89ee6f9a54b6f
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 02:25:25 IST] [WARNING] [AI Models] User: dev@local.dev | Ref: 420f7989a1d948bf
+  Summary: Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+[2026-12-18 02:25:27 IST] [INFO] [AI Chat & Research] User: dev@local.dev | Ref: 420f7989a1d948bf
+  Summary: Asked "hello" -> Answered directly from AI general knowledge via openai/gpt-oss-20b (5.38s).
+  Details:
+    - Question: hello
+    - Assistant Mode: Hybrid (Documents + Live Web + AI)
+    - Outcome: Answered directly from AI general knowledge
+    - Document Sources: None used
+    - Web Sources: None used
+    - Fact Check: Not needed for this mode
+    - AI Model Used: openai/gpt-oss-20b
+    - Steps Completed: Understand Question -> Search Documents -> Write Answer -> Verify Claims
+    - Time Taken: 5.38 seconds
+    - Session ID: 80852873-08cc-4ded-9cf6-6e3efbc35ae8
+    - Answer Preview: Hello! How can I help you today?
+
+[2026-12-18 02:25:35 IST] [INFO] [Sign In] User: admin@local.dev | Ref: f733ed57ba6c432a
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+

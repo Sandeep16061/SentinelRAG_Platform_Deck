@@ -9,16 +9,21 @@ python_2/
 ├── app/
 │   ├── __init__.py
 │   ├── app.py            # FastAPI REST routes only
-│   ├── data_manager.py   # JSON DB, upload parsing (PDF/DOCX/TXT), CRUD & logs
-│   ├── main.py           # AppError, redacted JSON logs, auth crypto, DI & create_app()
+│   ├── data_manager.py   # JSON DB, upload parsing (PDF/DOCX/TXT), CRUD & plain-English logs
+│   ├── main.py           # AppError, redacted plain-English logs, auth crypto, DI & create_app()
 │   ├── rag.py            # BGE embeddings, Qdrant, semantic check, LLM, web search & LangGraph
 │   └── validation.py     # Pydantic Settings, enums, and request/response schemas
+├── data/                 # Persisted JSON store, local Qdrant vectors & uploaded files
 ├── docs/
 │   └── Project_Files_and_Functions.pdf
 ├── frontend/
-│   └── streamlit_app.py  # Role-aware Streamlit UI (:8501)
+│   └── streamlit_app.py  # Role-aware Streamlit UI (:8501) with colored Admin Logs
+├── logs/
+│   └── app.log           # Human-readable activity logs
 ├── .env.example
-└── pyproject.toml
+├── .gitignore
+├── pyproject.toml
+└── uv.lock
 ```
 
 ## Quickstart

@@ -31,12 +31,10 @@ env/
 .env.*
 !.env.example
 
-# Local runtime data & databases
-data/
-logs/
-*.log
+# Transient lock & temp files (keep data/ and logs/ tracked in git)
+data/qdrant_local/.lock
+*.tmp
 *.db
-*.sqlite
 *.sqlite3
 
 # Testing & linters

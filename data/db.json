@@ -1,0 +1,519 @@
+{
+  "users": [
+    {
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "email": "dev@local.dev",
+      "full_name": "Standard User",
+      "role": "user",
+      "password_hash": "48f9f83d2cce754157da9ee356f69cc9:be95efb6ddbf579a42c43694b42d98a18f9682460840606986631cea48eaaa6f",
+      "api_key_hash": "3dbd3421a56e8859dd28c7795542e920153e3e409adf06343f50413c52aab9bc",
+      "is_active": true,
+      "created_at": "2026-12-17T20:18:53.907049+00:00"
+    },
+    {
+      "user_id": "68c847f2-37f6-4915-a707-edcff5bfab3a",
+      "email": "admin@local.dev",
+      "full_name": "System Admin",
+      "role": "admin",
+      "password_hash": "508c5eec2441b4b032e6e567029d126f:e94346455455d36ab64cb1c283713589b7bf602801d2bed5134a5afc9aaab547",
+      "api_key_hash": null,
+      "is_active": true,
+      "created_at": "2026-12-17T20:18:53.913402+00:00"
+    }
+  ],
+  "documents": [
+    {
+      "document_id": "80cd88d5-9588-4b49-ba87-8ecab79de3e4",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "filename": "MME.pdf",
+      "storage_key": "30d93bbd-84c3-42c6-b38d-477a10551646/80cd88d5-9588-4b49-ba87-8ecab79de3e4.pdf",
+      "file_type": "pdf",
+      "file_size_bytes": 2722809,
+      "status": "COMPLETED",
+      "page_count": 101,
+      "chunk_count": 193,
+      "error_code": null,
+      "error_message": null,
+      "created_at": "2026-12-17T20:21:59.307065+00:00",
+      "updated_at": "2026-12-17T20:22:04.794478+00:00"
+    }
+  ],
+  "sessions": [
+    {
+      "session_id": "7c39c65e-6374-4233-adfa-b29a8ae118e1",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "title": "What is deep learning?",
+      "created_at": "2026-12-17T20:19:56.438202+00:00",
+      "updated_at": "2026-12-17T20:19:56.438531+00:00",
+      "messages": [
+        {
+          "message_id": "9928432b-c597-4f72-adee-bf9d20acb154",
+          "role": "user",
+          "content": "What is deep learning?",
+          "created_at": "2026-12-17T20:19:56.438202+00:00"
+        },
+        {
+          "message_id": "223ffaa8-aa6f-47af-af4e-5e7a32ccd8bd",
+          "role": "assistant",
+          "content": "Deep learning is a subset of machine learning that uses multilayer neural networks to learn representations of data with multiple levels of abstraction. Inspired by the structure of the human brain, it enables computers to automatically discover patterns in large amounts of unstructured data such as images, text, and audio.",
+          "is_grounded": true,
+          "response_mode": "web_grounded",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 6872,
+          "citations": [],
+          "web_sources": [
+            {
+              "title": "Deep learning - Wikipedia",
+              "url": "https://en.wikipedia.org/wiki/Deep_learning",
+              "snippet": "Fundamentally, deep learning refers to a class of machine learning algorithms in which a hierarchy of layers is used to transform input data into a progressively more abstract and composite representation. For example, in an image recognition model, the raw input may be an image (represented as a tensor of pixels)."
+            },
+            {
+              "title": "What is deep learning? - IBM",
+              "url": "https://www.ibm.com/think/topics/deep-learning",
+              "snippet": "Dec 1, 2024 \u00b7 Deep learning is a subset of machine learning driven by multilayered neural networks whose design is inspired by the structure of the human brain."
+            },
+            {
+              "title": "Introduction to Deep Learning - GeeksforGeeks",
+              "url": "https://www.geeksforgeeks.org/deep-learning/introduction-deep-learning/",
+              "snippet": "May 2, 2026 \u00b7 Deep Learning is transforming the way machines understand, learn and interact with complex data. Deep learning mimics neural networks of the human brain, it enables computers to autonomously uncover patterns and make informed decisions from vast amounts of unstructured data."
+            },
+            {
+              "title": "What is Deep Learning? - Deep Learning AI Explained - AWS",
+              "url": "https://aws.amazon.com/what-is/deep-learning/",
+              "snippet": "Deep learning is an artificial intelligence (AI) method that teaches computers to process data in a way inspired by the human brain. Deep learning models can recognize complex pictures, text, sounds, and other data patterns to produce accurate insights and predictions."
+            }
+          ],
+          "verification_report": {
+            "grounding_score": 0.8216,
+            "verified_count": 2,
+            "total_claims": 2,
+            "claims": [
+              {
+                "claim": "Deep learning is a subset of machine learning that uses multilayer neural networks to learn representations of data with multiple levels of abstraction.",
+                "status": "verified",
+                "best_source_ref": "W3",
+                "best_source_label": "What is deep learning? - IBM",
+                "alignment_score": 0.9118
+              },
+              {
+                "claim": "Inspired by the structure of the human brain, it enables computers to automatically discover patterns in large amounts of unstructured data such as images, text, and audio.",
+                "status": "verified",
+                "best_source_ref": "W3",
+                "best_source_label": "What is deep learning? - IBM",
+                "alignment_score": 0.7315
+              }
+            ],
+            "conflicts": [
+              {
+                "topic_overlap": [
+                  "brain",
+                  "deep",
+                  "human",
+                  "learning",
+                  "networks"
+                ],
+                "source_a_ref": "W3",
+                "source_b_ref": "W4",
+                "detail": "Web:What is deep learning? - IBM [W3] cites numbers ['1', '2024'] whereas Web:Introduction to Deep Learning - Geeksfor [W4] cites ['2', '2026'] on (brain, deep, human, learning)."
+              }
+            ]
+          },
+          "created_at": "2026-12-17T20:19:56.438252+00:00"
+        }
+      ]
+    },
+    {
+      "session_id": "47885f38-fe1a-4a44-91ba-ead2f8cf6231",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "title": "hello",
+      "created_at": "2026-12-17T20:21:22.767855+00:00",
+      "updated_at": "2026-12-17T20:22:29.962989+00:00",
+      "messages": [
+        {
+          "message_id": "31a3c3e8-5d6d-465a-a29c-444a4ebccafd",
+          "role": "user",
+          "content": "hello",
+          "created_at": "2026-12-17T20:21:22.767855+00:00"
+        },
+        {
+          "message_id": "bf25f37b-2283-4675-aa8d-a2243f5666dd",
+          "role": "assistant",
+          "content": "Hello! How can I help you today?",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 1232,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-17T20:21:22.767894+00:00"
+        },
+        {
+          "message_id": "5f601043-423f-4d31-83a1-dd240f74e037",
+          "role": "user",
+          "content": "what;s time in india",
+          "created_at": "2026-12-17T20:21:31.321211+00:00"
+        },
+        {
+          "message_id": "53cb52bf-45ff-4bb1-bbf6-f8c4438fbef9",
+          "role": "assistant",
+          "content": "The current local time in India is 01:51:30 on 18\u202fDecember\u202f2026 (IST, UTC+05:30).",
+          "is_grounded": true,
+          "response_mode": "web_grounded",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 1989,
+          "citations": [],
+          "web_sources": [
+            {
+              "title": "Time in India - timeanddate.comLocal time in India right nowTime Zones in IndiaCurrent time in IndiaTime in India (LIVE) - WorldometerTime in India nowIndia Standard Time",
+              "url": "https://www.timeanddate.com/worldclock/india",
+              "snippet": "India time zone and map with current time in the largest cities. Dec 18, 2026 \u00b7 Online html5 clock showing current time in major cities around the globe is available for free. Check the current time in India and time zone information, the UTC offset and daylight saving time dates in 2026. This time zone was declared India Standard Time (IST) in 1947, though Calcutta Time was used until 1948 and Bombay Time until 1955. India observes India Standard Time all year. Live exact time in India with seconds. Includes daylight saving time transitions for India. Current time zone UTC+05:30. Information:"
+            }
+          ],
+          "verification_report": {
+            "grounding_score": 0.8484,
+            "verified_count": 1,
+            "total_claims": 1,
+            "claims": [
+              {
+                "claim": "The current local time in India is 01:51:30 on 18\u202fDecember\u202f2026 (IST, UTC+05:30).",
+                "status": "verified",
+                "best_source_ref": "W1",
+                "best_source_label": "Time in India - timeanddate.comLocal time in India right now",
+                "alignment_score": 0.8484
+              }
+            ],
+            "conflicts": [
+              {
+                "topic_overlap": [
+                  "bombay",
+                  "calcutta",
+                  "clock",
+                  "current",
+                  "daylight"
+                ],
+                "source_a_ref": "W1",
+                "source_b_ref": "W3",
+                "detail": "Web:Time in India - timeanddate.comLocal tim [W1] cites numbers ['05', '18', '1947'] whereas Web:Time Zones in IndiaCurrent time in India [W3] cites ['05', '1', '12'] on (bombay, calcutta, clock, current)."
+              },
+              {
+                "topic_overlap": [
+                  "clock",
+                  "exact",
+                  "india",
+                  "offset",
+                  "seconds"
+                ],
+                "source_a_ref": "W1",
+                "source_b_ref": "W5",
+                "detail": "Web:Time in India - timeanddate.comLocal tim [W1] cites numbers ['05', '18', '1947'] whereas Web:Time in India (LIVE) - Worldometer [W5] cites ['12', '20'] on (clock, exact, india, offset)."
+              },
+              {
+                "topic_overlap": [
+                  "clock",
+                  "current",
+                  "daylight",
+                  "india",
+                  "information"
+                ],
+                "source_a_ref": "W2",
+                "source_b_ref": "W3",
+                "detail": "Web:Local time in India right now [W2] cites numbers ['18', '2026'] whereas Web:Time Zones in IndiaCurrent time in India [W3] cites ['05', '1', '12'] on (clock, current, daylight, india)."
+              },
+              {
+                "topic_overlap": [
+                  "current",
+                  "daylight",
+                  "india",
+                  "information",
+                  "saving"
+                ],
+                "source_a_ref": "W2",
+                "source_b_ref": "W4",
+                "detail": "Web:Local time in India right now [W2] cites numbers ['18', '2026'] whereas Web:Current time in India [W4] cites ['05', '30'] on (current, daylight, india, information)."
+              }
+            ]
+          },
+          "created_at": "2026-12-17T20:21:31.321249+00:00"
+        },
+        {
+          "message_id": "adaef766-44cc-47a8-a550-a16036fd6412",
+          "role": "user",
+          "content": "what is machine learning",
+          "created_at": "2026-12-17T20:22:14.173768+00:00"
+        },
+        {
+          "message_id": "3c6a60ca-5636-4c8d-a209-4efaf02d7d00",
+          "role": "assistant",
+          "content": "Machine learning is a program that improves with experience, rather than one that follows rules someone wrote down in advance. It learns from examples\u2014such as thousands of emails labeled as spam or not spam\u2014to discover patterns that separate different outcomes, and it can adapt when new data arrives.",
+          "is_grounded": true,
+          "response_mode": "grounded",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 1036,
+          "citations": [
+            {
+              "document_id": "80cd88d5-9588-4b49-ba87-8ecab79de3e4",
+              "filename": "MME.pdf",
+              "chunk_index": 5,
+              "page_number": 6,
+              "section_title": null,
+              "score": 0.8008,
+              "excerpt": "01\n01\nChapter 1\nWhat Machine Learning Is\nA program that improves with experience, rather than one that follows rules someone wrote\ndown in advance.\nMost software is a list of instructions. Somebody understood the problem, worked out the rules, and wrote\nthem down in a language the computer can follow. That works beautifully for payroll and train timetables. It\nworks badly for anything whose rules are too many, too fuzzy, or too quick to change.\nTake spam. You could start writing rules: if the..."
+            }
+          ],
+          "web_sources": [],
+          "verification_report": {
+            "grounding_score": 0.7716,
+            "verified_count": 2,
+            "total_claims": 2,
+            "claims": [
+              {
+                "claim": "Machine learning is a program that improves with experience, rather than one that follows rules someone wrote down in advance.",
+                "status": "verified",
+                "best_source_ref": "C1",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.8285
+              },
+              {
+                "claim": "It learns from examples\u2014such as thousands of emails labeled as spam or not spam\u2014to discover patterns that separate different outcomes, and it can adapt when new data arrives.",
+                "status": "verified",
+                "best_source_ref": "C1",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.7147
+              }
+            ],
+            "conflicts": []
+          },
+          "created_at": "2026-12-17T20:22:14.173797+00:00"
+        },
+        {
+          "message_id": "33afa8b1-03f9-4298-9cf9-e245d41647fc",
+          "role": "user",
+          "content": "explain me more about it",
+          "created_at": "2026-12-17T20:22:29.962646+00:00"
+        },
+        {
+          "message_id": "52995816-f913-46b4-92d7-bb74a38910d8",
+          "role": "assistant",
+          "content": "Machine learning is a type of computer program that improves its performance by learning from data rather than following a fixed set of rules written by a programmer. Instead of hard\u2011coding every possible situation, the system is shown many examples and it automatically discovers the patterns that separate different outcomes. For instance, a spam filter can be trained on thousands of emails that have already been labeled as spam or not spam; the algorithm learns which words, punctuation or other features tend to appear in spam messages and then applies that knowledge to new, unseen emails. When the patterns change\u2014spammers alter their tactics\u2014the model can be retrained on fresh examples and adapt.\n\nThere are several main types of learning:\n\u2022 **Supervised learning** \u2013 the data come with correct answers (labels). The model learns to map inputs to outputs. If the answer is a category (spam vs. not spam, flower species), it\u2019s a classification problem; if the answer is a number (house price, fuel economy), it\u2019s a regression problem.\n\u2022 **Unsupervised learning** \u2013 the data have no labels. The algorithm looks for structure in the data, such as grouping customers by buying habits or discovering clusters in a dataset.\n\u2022 **Reinforcement learning** \u2013 the system receives rewards or penalties for actions it takes, learning to maximize cumulative reward (e.g., learning to play a game by trial and error).\n\nIn practice, most introductory machine\u2011learning projects use supervised learning. The process typically involves: loading the data, exploring it with summary statistics and visualizations, cleaning and transforming the data, selecting or engineering features, training a model, and finally evaluating its performance with appropriate metrics. The book \u201cMachine Learning Made Easy\u201d illustrates these steps with examples such as spam detection, diabetes prediction, and clustering of customer data.\n\nKey take\u2011aways:\n- Machine learning replaces hand\u2011written rules with data\u2011driven rules.\n- It can adapt to new data by retraining.\n- Different learning paradigms (supervised, unsupervised, reinforcement) suit different problem types.\n- A solid workflow starts with data exploration before jumping straight into modeling.",
+          "is_grounded": true,
+          "response_mode": "grounded",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 1510,
+          "citations": [
+            {
+              "document_id": "80cd88d5-9588-4b49-ba87-8ecab79de3e4",
+              "filename": "MME.pdf",
+              "chunk_index": 5,
+              "page_number": 6,
+              "section_title": null,
+              "score": 0.5713,
+              "excerpt": "01\n01\nChapter 1\nWhat Machine Learning Is\nA program that improves with experience, rather than one that follows rules someone wrote\ndown in advance.\nMost software is a list of instructions. Somebody understood the problem, worked out the rules, and wrote\nthem down in a language the computer can follow. That works beautifully for payroll and train timetables. It\nworks badly for anything whose rules are too many, too fuzzy, or too quick to change.\nTake spam. You could start writing rules: if the..."
+            },
+            {
+              "document_id": "80cd88d5-9588-4b49-ba87-8ecab79de3e4",
+              "filename": "MME.pdf",
+              "chunk_index": 6,
+              "page_number": 6,
+              "section_title": null,
+              "score": 0.5409,
+              "excerpt": "examples and train it again.\nThat is the whole idea in miniature. Instead of writing the rules, we supply examples and let the computer\nfind the rules.\nLearning with and without answers\nThe examples we supply can come in different forms, and that decides what kind of learning we are doing.\nType\nWhat the computer is given\nExample\nSupervised learning\nExamples together with the correct answers\n768 patients, each marked diabetic or not\nUnsupervised learning\nExamples with no answers at all\nCustome..."
+            }
+          ],
+          "web_sources": [],
+          "verification_report": {
+            "grounding_score": 0.7088,
+            "verified_count": 10,
+            "total_claims": 10,
+            "claims": [
+              {
+                "claim": "Machine learning is a type of computer program that improves its performance by learning from data rather than following a fixed set of rules written by a programmer.",
+                "status": "verified",
+                "best_source_ref": "C1",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.8371
+              },
+              {
+                "claim": "Instead of hard\u2011coding every possible situation, the system is shown many examples and it automatically discovers the patterns that separate different outcomes.",
+                "status": "verified",
+                "best_source_ref": "C4",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.6086
+              },
+              {
+                "claim": "For instance, a spam filter can be trained on thousands of emails that have already been labeled as spam or not spam; the algorithm learns which words, punctuation or other features tend to appear in spam messages and then applies that knowledge to new, unseen emails.",
+                "status": "verified",
+                "best_source_ref": "C1",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.7654
+              },
+              {
+                "claim": "When the patterns change\u2014spammers alter their tactics\u2014the model can be retrained on fresh examples and adapt.",
+                "status": "verified",
+                "best_source_ref": "C1",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.6745
+              },
+              {
+                "claim": "There are several main types of learning:",
+                "status": "verified",
+                "best_source_ref": "C4",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.6727
+              },
+              {
+                "claim": "Supervised learning** \u2013 the data come with correct answers (labels).",
+                "status": "verified",
+                "best_source_ref": "C4",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.753
+              },
+              {
+                "claim": "The model learns to map inputs to outputs.",
+                "status": "verified",
+                "best_source_ref": "C5",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.7095
+              },
+              {
+                "claim": "If the answer is a category (spam vs.",
+                "status": "verified",
+                "best_source_ref": "C4",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.6737
+              },
+              {
+                "claim": "not spam, flower species), it\u2019s a classification problem; if the answer is a number (house price, fuel economy), it\u2019s a regression problem.",
+                "status": "verified",
+                "best_source_ref": "C4",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.6959
+              },
+              {
+                "claim": "Unsupervised learning** \u2013 the data have no labels.",
+                "status": "verified",
+                "best_source_ref": "C4",
+                "best_source_label": "MME.pdf",
+                "alignment_score": 0.6978
+              }
+            ],
+            "conflicts": []
+          },
+          "created_at": "2026-12-17T20:22:29.962676+00:00"
+        }
+      ]
+    },
+    {
+      "session_id": "2772de4a-cb67-4155-83f9-6480f18adec0",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "title": "What is deep learning?",
+      "created_at": "2026-12-17T20:37:10.606065+00:00",
+      "updated_at": "2026-12-17T20:37:10.606691+00:00",
+      "messages": [
+        {
+          "message_id": "a7b7f8e8-1564-4551-a246-9604ba875e85",
+          "role": "user",
+          "content": "What is deep learning?",
+          "created_at": "2026-12-17T20:37:10.606065+00:00"
+        },
+        {
+          "message_id": "27f15d7f-ee21-4e6c-b09d-055f946b014b",
+          "role": "assistant",
+          "content": "Deep learning is a subfield of machine learning that uses artificial neural networks with many layers (hence \"deep\") to learn representations of data. These networks automatically discover hierarchical features from raw inputs, enabling state\u2011of\u2011the\u2011art performance on tasks such as image recognition, natural language processing, and speech synthesis.",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 5085,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-17T20:37:10.606103+00:00"
+        }
+      ]
+    },
+    {
+      "session_id": "0c22f0d7-a19f-443e-a0eb-b3e810c8737f",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "title": "hello",
+      "created_at": "2026-12-17T20:43:40.942534+00:00",
+      "updated_at": "2026-12-17T20:43:40.942866+00:00",
+      "messages": [
+        {
+          "message_id": "26084d3d-0e7e-4dea-8e94-fa702f6d3b31",
+          "role": "user",
+          "content": "hello",
+          "created_at": "2026-12-17T20:43:40.942534+00:00"
+        },
+        {
+          "message_id": "363ac39a-8e32-494c-b6a6-c41c81eb6cd3",
+          "role": "assistant",
+          "content": "Hello! How can I help you today?",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 4805,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-17T20:43:40.942555+00:00"
+        }
+      ]
+    },
+    {
+      "session_id": "a58dcc8d-1831-4fd9-9dc6-93514e52a792",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "title": "hello",
+      "created_at": "2026-12-17T20:47:14.527829+00:00",
+      "updated_at": "2026-12-17T20:47:14.528201+00:00",
+      "messages": [
+        {
+          "message_id": "057ea115-881f-4cb4-a208-fd58a931e190",
+          "role": "user",
+          "content": "hello",
+          "created_at": "2026-12-17T20:47:14.527829+00:00"
+        },
+        {
+          "message_id": "1f3f04ab-5c7d-4962-a291-76b76017b6f3",
+          "role": "assistant",
+          "content": "Hello! How can I help you today?",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 4742,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-17T20:47:14.527856+00:00"
+        }
+      ]
+    },
+    {
+      "session_id": "80852873-08cc-4ded-9cf6-6e3efbc35ae8",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "title": "hello",
+      "created_at": "2026-12-17T20:55:27.031911+00:00",
+      "updated_at": "2026-12-17T20:55:27.032673+00:00",
+      "messages": [
+        {
+          "message_id": "f09907f0-316c-48e0-96d5-2be9507cdae2",
+          "role": "user",
+          "content": "hello",
+          "created_at": "2026-12-17T20:55:27.031911+00:00"
+        },
+        {
+          "message_id": "8bda467c-9094-4e7a-89b6-9de0981eb022",
+          "role": "assistant",
+          "content": "Hello! How can I help you today?",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 5375,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-17T20:55:27.031961+00:00"
+        }
+      ]
+    }
+  ]
+}

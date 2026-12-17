@@ -22,6 +22,7 @@ from app.data_manager import (
     get_documents,
     get_logs,
     list_users,
+    manage_admin_runtime,
     manage_session,
     process_document_job,
     register_or_login,
@@ -32,6 +33,8 @@ from app.rag import check_qdrant_ready
 from app.validation import (
     AdminLogDetailResponse,
     AdminLogListResponse,
+    AdminRuntimeStatusResponse,
+    AdminSimRequest,
     AdminUserListResponse,
     AskQuestionRequest,
     AskQuestionResponse,
@@ -72,8 +75,19 @@ async def health_check(deps: Annotated[dict[str, Any], Depends(get_deps)]) -> He
 
 @system_router.get("/ready", response_model=ReadinessResponse)
 async def readiness_check(
-    response: Response, deps: Annotated[dict[str, Any], Depends(get_deps)]
+    request: Request, response: Response, deps: Annotated[dict[str, Any], Depends(get_deps)]
 ) -> ReadinessResponse:
+    if deps.get("backend_stopped"):
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        request.state.error_code = "BACKEND_STOPPED"
+        request.state.error_message = (
+            "Backend service was stopped by administrator (simulated outage)."
+        )
+        return ReadinessResponse(
+            status="not_ready",
+            database=DependencyStatus(status="down", detail="Stopped by administrator"),
+            qdrant=DependencyStatus(status="down", detail="Stopped by administrator"),
+        )
     s: Settings = deps["settings"]
     db_ok, db_det = await check_db_ready(deps["db_path"])
     q_ok, q_det = await check_qdrant_ready(deps["qdrant_client"], s.qdrant_collection_name)
@@ -164,17 +178,42 @@ async def get_individual_log(
     )
 
 
+@system_router.get("/runtime", response_model=AdminRuntimeStatusResponse)
+async def get_runtime_status_route(
+    _user: Annotated[dict[str, Any], Depends(get_current_user)],
+    deps: Annotated[dict[str, Any], Depends(get_deps)],
+) -> AdminRuntimeStatusResponse:
+    return await manage_admin_runtime(deps)
+
+
+@system_router.post("/runtime", response_model=AdminRuntimeStatusResponse)
+async def simulate_admin_action_route(
+    payload: AdminSimRequest,
+    user: Annotated[dict[str, Any], Depends(get_current_user)],
+    deps: Annotated[dict[str, Any], Depends(get_deps)],
+) -> AdminRuntimeStatusResponse:
+    return await manage_admin_runtime(
+        deps, action=payload.action, actor_email=str(user.get("email") or "user")
+    )
+
+
 @documents_router.post(
     "/upload", response_model=DocumentUploadResponse, status_code=status.HTTP_202_ACCEPTED
 )
 async def upload_document_route(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: Annotated[UploadFile, File(...)],
     user: Annotated[dict[str, Any], Depends(_user_only)],
     deps: Annotated[dict[str, Any], Depends(get_deps)],
 ) -> DocumentUploadResponse:
     staged = await stage_upload(deps, user_id=UUID(user["user_id"]), upload_file=file)
-    background_tasks.add_task(process_document_job, deps, staged.document_id)
+    background_tasks.add_task(
+        process_document_job,
+        deps,
+        staged.document_id,
+        request_id=getattr(request.state, "request_id", None),
+    )
     return staged
 
 

@@ -271,6 +271,16 @@ class AdminLogDetailResponse(BaseModel):
     raw_json: str
 
 
+class AdminSimRequest(BaseModel):
+    action: Literal["remove_api", "restore_api", "stop_backend", "start_backend"]
+
+
+class AdminRuntimeStatusResponse(BaseModel):
+    api_configured: bool
+    backend_stopped: bool
+    last_event: str = ""
+
+
 class DocumentUploadResponse(BaseModel):
     document_id: UUID
     filename: str
@@ -372,8 +382,6 @@ class ChatMessageResponse(BaseModel):
     latency_ms: int | None = None
     citations: list[CitationSchema] = Field(default_factory=list)
     web_sources: list[WebSourceSchema] = Field(default_factory=list)
-    node_trace: list[str] = Field(default_factory=list)
-    prediction_context: dict[str, Any] | None = None
     verification_report: VerificationReportSchema | None = None
     created_at: datetime
 
@@ -412,8 +420,6 @@ class AskQuestionResponse(BaseModel):
     response_mode: ResponseMode = ResponseMode.GROUNDED
     citations: list[CitationSchema]
     web_sources: list[WebSourceSchema] = Field(default_factory=list)
-    node_trace: list[str] = Field(default_factory=list)
-    prediction_context: dict[str, Any] | None = None
     verification_report: VerificationReportSchema | None = None
     model_used: str
     prompt_tokens: int | None = None
