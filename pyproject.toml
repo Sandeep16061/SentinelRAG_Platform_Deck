@@ -1,7 +1,7 @@
 [project]
 name = "grounded-rag-assistant"
 version = "1.0.0"
-description = "Production-oriented AI-powered RAG Document Assistant with FastAPI, PostgreSQL/SQLite, Qdrant, Groq, and local Sentence Transformers."
+description = "Evidence-grounded RAG & LangGraph Assistant with FastAPI, JSON DB, Qdrant, Groq, and local BGE embeddings."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -30,15 +30,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.3.0",
-    "pytest-asyncio>=0.24.0",
-    "pytest-cov>=6.0.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
-    "asgi-lifespan>=2.1.0",
-]
-docs = [
-    "python-pptx>=1.0.0",
 ]
 
 [build-system]
@@ -47,24 +40,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
-
-[tool.pytest.ini_options]
-minversion = "8.0"
-testpaths = ["tests"]
-pythonpath = ["."]
-asyncio_mode = "auto"
-asyncio_default_fixture_loop_scope = "function"
-markers = [
-    "integration: tests requiring live Postgres/Qdrant containers or external services",
-]
-filterwarnings = [
-    "ignore::DeprecationWarning",
-]
-
-[tool.coverage.run]
-source = ["app"]
-concurrency = ["thread"]
-omit = ["tests/*"]
 
 [tool.ruff]
 target-version = "py312"
