@@ -241,6 +241,24 @@ def configure_logging(
         fh = RotatingFileHandler(
             target, maxBytes=log_max_bytes, backupCount=log_backup_count, encoding="utf-8"
         )
+        orig_emit = fh.emit
+
+        def _safe_emit(record: logging.LogRecord) -> None:
+            try:
+                cur = os.stat(fh.baseFilename)
+                cur_id: tuple[int, int] | None = (cur.st_dev, cur.st_ino)
+            except FileNotFoundError:
+                cur_id = None
+            open_stat = os.fstat(fh.stream.fileno()) if fh.stream else None
+            open_id = (open_stat.st_dev, open_stat.st_ino) if open_stat else None
+            if cur_id != open_id:
+                if fh.stream:
+                    fh.stream.close()
+                    fh.stream = None  # type: ignore[assignment]
+                fh.stream = fh._open()
+            orig_emit(record)
+
+        fh.emit = _safe_emit  # type: ignore[method-assign]
         fh.addFilter(_filter)
         fh.setFormatter(human_fmt)
         root.addHandler(fh)
@@ -596,8 +614,14 @@ def create_app(settings: Settings | None = None, *, deps: dict[str, Any] | None 
                 )
             )
             is_browser_probe = status_code == 404 and path in {"/", "/favicon.ico"}
+            is_expected_outage_poll = path.endswith("/ready") and err_code == "BACKEND_STOPPED"
 
-            if not handled and not is_routine_get and not is_browser_probe:
+            if (
+                not handled
+                and not is_routine_get
+                and not is_browser_probe
+                and not is_expected_outage_poll
+            ):
                 action_label = _describe_route(request.method, path)
                 if status_code >= 400:
                     status_name = _STATUS_LABELS.get(status_code, f"HTTP {status_code}")

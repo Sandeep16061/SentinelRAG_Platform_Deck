@@ -934,11 +934,16 @@ async def ask_question(
 
     if rag_res is None:
         q_short = payload.question.strip()[:120]
+        both_off = bool(deps.get("api_removed") or not settings.groq_api_key)
+        extra_msg = " (AI API key is also disconnected)" if both_off else ""
+        extra_det = (
+            {"AI API Status": "Disconnected (API key removed)"} if both_off else {}
+        )
         _ensure_backend_running(
             deps,
             area="System Outage",
-            summary=f'Blocked question "{q_short}": backend service is currently stopped.',
-            details={"Question": payload.question.strip()[:300]},
+            summary=f'Blocked question "{q_short}": backend service is disconnected{extra_msg}.',
+            details={"Question": payload.question.strip()[:300], **extra_det},
         )
         if deps.get("api_removed") or not settings.groq_api_key:
             log_event(

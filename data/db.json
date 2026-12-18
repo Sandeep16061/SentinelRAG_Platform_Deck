@@ -520,7 +520,7 @@
       "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
       "title": "explain me gradient descent",
       "created_at": "2026-12-18T02:58:26.017439+00:00",
-      "updated_at": "2026-12-18T02:59:19.872695+00:00",
+      "updated_at": "2026-12-18T02:59:25.179491+00:00",
       "messages": [
         {
           "message_id": "1dd3a34d-3adb-43a4-9d41-d6bd22da54e6",
@@ -645,6 +645,53 @@
           "web_sources": [],
           "verification_report": null,
           "created_at": "2026-12-18T02:59:19.872443+00:00"
+        },
+        {
+          "message_id": "097a235e-9b80-4cf2-892a-c7cdc57611f5",
+          "role": "user",
+          "content": "what's my name",
+          "created_at": "2026-12-18T02:59:25.178959+00:00"
+        },
+        {
+          "message_id": "e29665c9-577d-4fdd-8b5f-5a1b587fbe09",
+          "role": "assistant",
+          "content": "Jeo",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 571,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-18T02:59:25.178989+00:00"
+        }
+      ]
+    },
+    {
+      "session_id": "2aafeaf0-2614-4345-ba4e-0b8a7bcc1001",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "title": "hi",
+      "created_at": "2026-12-18T03:04:01.973965+00:00",
+      "updated_at": "2026-12-18T03:04:01.974339+00:00",
+      "messages": [
+        {
+          "message_id": "bdc2bf20-d607-43a1-913d-45e2632075f2",
+          "role": "user",
+          "content": "hi",
+          "created_at": "2026-12-18T03:04:01.973965+00:00"
+        },
+        {
+          "message_id": "cdc5f563-98f3-4624-a369-330c3415e3fd",
+          "role": "assistant",
+          "content": "Hello! How can I help you today?",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 8166,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-18T03:04:01.973988+00:00"
         }
       ]
     }

@@ -587,3 +587,118 @@
     - Document ID: 924dea76-b27b-4f11-93e5-e6eb18f84e29
     - Status: Ready for Q&A
 
+[2026-12-18 08:33:23 IST] [INFO] [System] System
+  Summary: Application started in development mode and is ready for requests.
+  Details:
+    - Vector Search Collection: document_chunks
+    - AI Chat Model: openai/gpt-oss-20b
+    - Web Search Enabled: Yes
+    - Demo Accounts: dev@local.dev, admin@local.dev
+
+[2026-12-18 08:33:43 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 54dd0ee00ff74168
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 08:33:49 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 2d93c49e95594cb3
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 08:33:50 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: caff603a1c064e3e
+  Summary: CRITICAL: AI API key was removed — AI question answering is offline until restored.
+  Details:
+    - Action: Disconnect / Remove API
+    - Impact: New chat questions will fail with API_KEY_MISSING (HTTP 502)
+    - How to Fix: Click 'Reconnect API' (client sidebar) or 'Restore API' (Admin)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 08:33:51 IST] [INFO] [AI Service (API Key)] User: dev@local.dev | Ref: 1adf84e816f34017
+  Summary: AI API key was restored — AI question answering is back online.
+  Details:
+    - Action: Restore API
+    - Status: AI Service Active
+    - Triggered By: dev@local.dev
+
+[2026-12-18 08:34:00 IST] [WARNING] [AI Models] User: dev@local.dev | Ref: 22dbf8f80b7b4208
+  Summary: Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+[2026-12-18 08:34:01 IST] [INFO] [AI Chat & Research] User: dev@local.dev | Ref: 22dbf8f80b7b4208
+  Summary: Asked "hi" -> Answered directly from AI general knowledge via openai/gpt-oss-20b (8.17s).
+  Details:
+    - Question: hi
+    - Assistant Mode: Hybrid (Documents + Live Web + AI)
+    - Outcome: Answered directly from AI general knowledge
+    - Document Sources: None used
+    - Web Sources: None used
+    - Fact Check: Not needed for this mode
+    - AI Model Used: openai/gpt-oss-20b
+    - Steps Completed: Understand Question -> Search Documents -> Write Answer -> Verify Claims
+    - Time Taken: 8.17 seconds
+    - Session ID: 2aafeaf0-2614-4345-ba4e-0b8a7bcc1001
+    - Answer Preview: Hello! How can I help you today?
+
+[2026-12-18 08:34:06 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: 969bb2dbc883483c
+  Summary: CRITICAL: AI API key was removed — AI question answering is offline until restored.
+  Details:
+    - Action: Disconnect / Remove API
+    - Impact: New chat questions will fail with API_KEY_MISSING (HTTP 502)
+    - How to Fix: Click 'Reconnect API' (client sidebar) or 'Restore API' (Admin)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 08:34:11 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: 6589fc62b6684ca3
+  Summary: CRITICAL: Failed to answer "hi guys" because AI API key is removed.
+  Details:
+    - Question: hi guys
+    - Error Code: API_KEY_MISSING
+    - Reason: AI API key was removed from runtime settings
+
+[2026-12-18 08:34:11 IST] [CRITICAL] [AI Service (API Key)] User: dev@local.dev | Ref: c37ecd891c7945e8
+  Summary: CRITICAL: Failed to answer "test api off" because AI API key is removed.
+  Details:
+    - Question: test api off
+    - Error Code: API_KEY_MISSING
+    - Reason: AI API key was removed from runtime settings
+
+[2026-12-18 08:34:15 IST] [INFO] [Sign In] User: admin@local.dev | Ref: c8983aa9e9434cc3
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 08:34:19 IST] [CRITICAL] [System Outage] User: dev@local.dev | Ref: 4debfc2458d04de6
+  Summary: CRITICAL: Backend service stopped — user chat, uploads, and readiness checks are offline.
+  Details:
+    - Action: Disconnect / Stop Backend
+    - Impact: Readiness check returns 503 Not Ready; document & AI requests pause
+    - How to Fix: Click 'Reconnect Backend' (client sidebar) or 'Start Backend' (Admin)
+    - Triggered By: dev@local.dev
+
+[2026-12-18 08:34:28 IST] [ERROR] [System Outage] User: dev@local.dev | Ref: 6175b93ffb064a0f
+  Summary: Blocked question "test both off": backend service is disconnected (AI API key is also disconnected).
+  Details:
+    - Question: test both off
+    - AI API Status: Disconnected (API key removed)
+    - Error Code: BACKEND_STOPPED
+
+[2026-12-18 08:34:37 IST] [INFO] [Sign In] User: admin@local.dev | Ref: 475327f668a04ddf
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 08:35:13 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 60e0135e9efa4380
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 08:40:43 IST] [INFO] [System Outage] User: dev@local.dev | Ref: af1a83f3bd8746ba
+  Summary: Backend service started — all document, search, and AI features are online.
+  Details:
+    - Action: Start Backend
+    - Status: Backend Ready (HTTP 200)
+    - Triggered By: dev@local.dev
+
