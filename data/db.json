@@ -514,6 +514,139 @@
           "created_at": "2026-12-17T20:55:27.031961+00:00"
         }
       ]
+    },
+    {
+      "session_id": "449a5e04-a749-495f-b83b-ac6d9bf783de",
+      "user_id": "30d93bbd-84c3-42c6-b38d-477a10551646",
+      "title": "explain me gradient descent",
+      "created_at": "2026-12-18T02:58:26.017439+00:00",
+      "updated_at": "2026-12-18T02:59:19.872695+00:00",
+      "messages": [
+        {
+          "message_id": "1dd3a34d-3adb-43a4-9d41-d6bd22da54e6",
+          "role": "user",
+          "content": "explain me gradient descent",
+          "created_at": "2026-12-18T02:58:26.017439+00:00"
+        },
+        {
+          "message_id": "a6f417bb-2974-412d-a4bb-946808331aa2",
+          "role": "assistant",
+          "content": "Gradient descent is an optimization algorithm used to find the minimum of a function. In machine learning, it\u2019s commonly used to minimize a loss function by iteratively updating model parameters in the opposite direction of the gradient of the loss with respect to those parameters. The basic update rule is:\n\n\\[\\theta_{new} = \\theta_{old} - \\alpha \\nabla_\\theta L(\\theta_{old})\\]\n\nwhere \\(\\theta\\) represents the parameters, \\(\\alpha\\) is the learning rate (step size), and \\(\\nabla_\\theta L\\) is the gradient of the loss function. By repeatedly applying this update, the algorithm converges to a set of parameters that (ideally) minimize the loss. Variants such as stochastic gradient descent (SGD), mini\u2011batch GD, momentum, Adam, etc., modify the basic rule to improve convergence speed and stability.\n\nKey points:\n1. **Gradient**: Direction of steepest increase; moving opposite reduces loss.\n2. **Learning rate**: Controls step size; too large can overshoot, too small slows convergence.\n3. **Convergence**: When updates become negligible or loss stops decreasing.\n4. **Applications**: Training linear models, neural networks, logistic regression, etc.",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 1148,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-18T02:58:26.017474+00:00"
+        },
+        {
+          "message_id": "d9b67015-ec62-4b62-b900-96c7acc610bb",
+          "role": "user",
+          "content": "what's time now",
+          "created_at": "2026-12-18T02:58:51.885050+00:00"
+        },
+        {
+          "message_id": "c65c90d8-3a5b-46ae-bbc1-385870f5b45f",
+          "role": "assistant",
+          "content": "The current UTC time is 2026\u201112\u201118\u202f02:58:50\u202fUTC. In Hyderabad, India (IST, UTC+5:30) it is 2026\u201112\u201118\u202f08:28:50\u202fIST.",
+          "is_grounded": true,
+          "response_mode": "web_grounded",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 2332,
+          "citations": [],
+          "web_sources": [
+            {
+              "title": "Current Local Time in Hyderabad, Telangana, IndiaCurrent time in Hyderabad, IndiaTime in Hyderabad, India (LIVE) - WorldometerTime in Hyderabad, India nowWhat time is it in Telangana right now?6:48:34 PM - Time Now - vClockAccurate Prayer T",
+              "url": "https://www.timeanddate.com/worldclock/india/hyderabad",
+              "snippet": "Current local time in India \u2013 Telangana \u2013 Hyderabad. Get Hyderabad's weather and area codes, time zone and DST. Explore Hyderabad's sunrise and sunset, moonrise and moonset. 2 hours ago \u00b7 Check exact local time, Hyderabad time zone information, UTC offset and daylight saving time dates. When does time change in 2027? 3 days ago \u00b7 Exact local time now in Hyderabad, Telangana, India. Time Zone, UTC offset, and DST. Clock with seconds, 12/24h formats, sunrise/sunset, and more. 2 hours ago \u00b7 Exact time now, time zone, time difference, sunrise/sunset time and key facts for Hyderabad, India. 2 hours"
+            },
+            {
+              "title": "Current time in Hyderabad, India",
+              "url": "https://24timezones.com/Hyderabad/time",
+              "snippet": "2 hours ago \u00b7 Check exact local time, Hyderabad time zone information, UTC offset and daylight saving time dates. When does time change in 2027?"
+            },
+            {
+              "title": "Time in Hyderabad, India (LIVE) - Worldometer",
+              "url": "https://www.worldometers.info/time/hyderabad-india/",
+              "snippet": "3 days ago \u00b7 Exact local time now in Hyderabad, Telangana, India. Time Zone, UTC offset, and DST. Clock with seconds, 12/24h formats, sunrise/sunset, and more."
+            },
+            {
+              "title": "Time in Hyderabad, India now",
+              "url": "https://time.is/Hyderabad",
+              "snippet": "2 hours ago \u00b7 Exact time now, time zone, time difference, sunrise/sunset time and key facts for Hyderabad, India."
+            }
+          ],
+          "verification_report": {
+            "grounding_score": 0.7869,
+            "verified_count": 2,
+            "total_claims": 2,
+            "claims": [
+              {
+                "claim": "The current UTC time is 2026\u201112\u201118\u202f02:58:50\u202fUTC.",
+                "status": "verified",
+                "best_source_ref": "W3",
+                "best_source_label": "Current time in Hyderabad, India",
+                "alignment_score": 0.7418
+              },
+              {
+                "claim": "In Hyderabad, India (IST, UTC+5:30) it is 2026\u201112\u201118\u202f08:28:50\u202fIST.",
+                "status": "verified",
+                "best_source_ref": "W3",
+                "best_source_label": "Current time in Hyderabad, India",
+                "alignment_score": 0.832
+              }
+            ],
+            "conflicts": [
+              {
+                "topic_overlap": [
+                  "exact",
+                  "hyderabad",
+                  "local",
+                  "offset",
+                  "time"
+                ],
+                "source_a_ref": "W3",
+                "source_b_ref": "W4",
+                "detail": "Web:Current time in Hyderabad, India [W3] cites numbers ['2', '2027'] whereas Web:Time in Hyderabad, India (LIVE) - Worldo [W4] cites ['12', '3'] on (exact, hyderabad, local, offset)."
+              },
+              {
+                "topic_overlap": [
+                  "exact",
+                  "hyderabad",
+                  "india",
+                  "sunrise",
+                  "sunset"
+                ],
+                "source_a_ref": "W4",
+                "source_b_ref": "W5",
+                "detail": "Web:Time in Hyderabad, India (LIVE) - Worldo [W4] cites numbers ['12', '3'] whereas Web:Time in Hyderabad, India now [W5] cites ['2'] on (exact, hyderabad, india, sunrise)."
+              }
+            ]
+          },
+          "created_at": "2026-12-18T02:58:51.885085+00:00"
+        },
+        {
+          "message_id": "956c11b2-099f-4e6b-96bb-38d5961a1e89",
+          "role": "user",
+          "content": "my namwe is jeo",
+          "created_at": "2026-12-18T02:59:19.872418+00:00"
+        },
+        {
+          "message_id": "0c981dd3-8074-4cc5-aa98-a56ff5415167",
+          "role": "assistant",
+          "content": "Nice to meet you, Jeo!",
+          "is_grounded": false,
+          "response_mode": "chat",
+          "model_used": "openai/gpt-oss-20b",
+          "latency_ms": 959,
+          "citations": [],
+          "web_sources": [],
+          "verification_report": null,
+          "created_at": "2026-12-18T02:59:19.872443+00:00"
+        }
+      ]
     }
   ]
 }

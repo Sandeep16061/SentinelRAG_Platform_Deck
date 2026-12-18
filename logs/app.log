@@ -498,3 +498,92 @@
     - Email: admin@local.dev
     - Account Role: Administrator
 
+[2026-12-18 08:27:14 IST] [INFO] [Sign In] User: admin@local.dev | Ref: 266fc8715cc14ecd
+  Summary: System Admin (admin@local.dev) signed in successfully as Administrator.
+  Details:
+    - Email: admin@local.dev
+    - Account Role: Administrator
+
+[2026-12-18 08:27:22 IST] [INFO] [Sign In] User: dev@local.dev | Ref: be8622febaa440b6
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 08:27:25 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 64579adeb8ec401e
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 08:27:30 IST] [INFO] [Sign In] User: dev@local.dev | Ref: 283c68bd96854a4e
+  Summary: Standard User (dev@local.dev) signed in successfully as Standard User.
+  Details:
+    - Email: dev@local.dev
+    - Account Role: Standard User
+
+[2026-12-18 08:27:30 IST] [INFO] [AI Chat & Research] User: dev@local.dev | Ref: f24e960469924188
+  Summary: Asked "hello" -> Answered directly from AI general knowledge via openai/gpt-oss-20b (7.19s).
+  Details:
+    - Question: hello
+    - Assistant Mode: Hybrid (Documents + Live Web + AI)
+    - Outcome: Answered directly from AI general knowledge
+    - Document Sources: None used
+    - Web Sources: None used
+    - Fact Check: Not needed for this mode
+    - AI Model Used: openai/gpt-oss-20b
+    - Steps Completed: Understand Question -> Search Documents -> Write Answer -> Verify Claims
+    - Time Taken: 7.19 seconds
+    - Session ID: a340a6cf-5a79-4edd-93dd-b2c1f0b28dd0
+    - Answer Preview: Hello! How can I help you today?
+
+[2026-12-18 08:27:33 IST] [INFO] [AI Chat & Research] User: dev@local.dev | Ref: 3dcbd75343484dfd
+  Summary: Asked "hello" -> Answered directly from AI general knowledge via openai/gpt-oss-20b (0.40s).
+  Details:
+    - Question: hello
+    - Assistant Mode: Hybrid (Documents + Live Web + AI)
+    - Outcome: Answered directly from AI general knowledge
+    - Document Sources: None used
+    - Web Sources: None used
+    - Fact Check: Not needed for this mode
+    - AI Model Used: openai/gpt-oss-20b
+    - Steps Completed: Understand Question -> Search Documents -> Write Answer -> Verify Claims
+    - Time Taken: 0.40 seconds
+    - Session ID: f5d08ee2-2453-4968-9b6e-d18a7c536e8f
+    - Answer Preview: Hello! How can I help you today?
+
+[2026-12-18 08:27:41 IST] [INFO] [AI Chat & Research] User: dev@local.dev | Ref: d0b3e36d81824d3c
+  Summary: Asked "what is aiml" -> Answered directly from AI general knowledge via openai/gpt-oss-20b (0.73s).
+  Details:
+    - Question: what is aiml
+    - Assistant Mode: Hybrid (Documents + Live Web + AI)
+    - Outcome: Answered directly from AI general knowledge
+    - Document Sources: None used
+    - Web Sources: None used
+    - Fact Check: Not needed for this mode
+    - AI Model Used: openai/gpt-oss-20b
+    - Steps Completed: Understand Question -> Search Documents -> Write Answer -> Verify Claims
+    - Time Taken: 0.73 seconds
+    - Session ID: f5d08ee2-2453-4968-9b6e-d18a7c536e8f
+    - Answer Preview: AIML stands for Artificial Intelligence Markup Language. It is an XML‑based language designed for creating conversational agents (chatbots). AIML defines a set of rules that match user input patterns and produce corre...
+
+[2026-12-18 08:28:00 IST] [INFO] [Document Upload] User: dev@local.dev | Ref: 7b60ad05437841ea
+  Summary: Uploaded 'MME.pdf' (2.60 MB, PDF); queued for text extraction and indexing.
+  Details:
+    - Filename: MME.pdf
+    - File Type: PDF
+    - File Size: 2.60 MB
+    - Document ID: 924dea76-b27b-4f11-93e5-e6eb18f84e29
+    - Status: Queued for indexing
+
+[2026-12-18 08:28:06 IST] [INFO] [Document Indexing] User: dev@local.dev | Ref: 7b60ad05437841ea
+  Summary: Finished processing 'MME.pdf': extracted 101 page(s) into 193 searchable chunk(s) in 5.61s. Ready for Q&A.
+  Details:
+    - Filename: MME.pdf
+    - File Type: PDF
+    - Pages or Sections: 101
+    - Searchable Chunks: 193
+    - Time Taken: 5.61 seconds
+    - Document ID: 924dea76-b27b-4f11-93e5-e6eb18f84e29
+    - Status: Ready for Q&A
+

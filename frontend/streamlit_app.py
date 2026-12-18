@@ -1,4 +1,4 @@
-"""Streamlit UI with Login/Signup, Minimized RAG Chat, and Admin Logs Explorer."""
+"""Streamlit UI for Login/Signup, Client RAG Chat, and Color-Coded Admin Logs."""
 
 import html
 import os
@@ -15,164 +15,7 @@ load_dotenv()
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/")
 API_PREFIX = os.getenv("API_PREFIX", "/api/v1")
 
-
-def _api_url(path: str) -> str:
-    return f"{API_BASE_URL}{API_PREFIX}{path}"
-
-
-def _http_client(timeout: float = 10.0) -> httpx.Client:
-    return httpx.Client(timeout=timeout, trust_env=False)
-
-
-def _headers() -> dict[str, str]:
-    token = st.session_state.get("access_token")
-    return {"Authorization": f"Bearer {token}"} if token else {}
-
-
-def _extract_error(resp: httpx.Response) -> str:
-    try:
-        err = resp.json().get("error", {})
-        if err:
-            return f"[{err.get('code', resp.status_code)}] {err.get('message', resp.text)}"
-    except Exception:
-        pass
-    return f"HTTP {resp.status_code}: {resp.text[:250]}"
-
-
-# ---------------------------------------------------------------------------
-# API Helpers
-# ---------------------------------------------------------------------------
-
-
-def _request(
-    method: str, path: str, *, timeout: float = 10.0, auth: bool = True, **kwargs: Any
-) -> Any:
-    if auth:
-        kwargs.setdefault("headers", _headers())
-    with _http_client(timeout=timeout) as client:
-        resp = client.request(method, _api_url(path), **kwargs)
-        if resp.status_code >= 400:
-            raise RuntimeError(_extract_error(resp))
-        return resp.json()
-
-
-def fetch_health() -> tuple[bool, dict[str, Any]]:
-    try:
-        with _http_client(timeout=5.0) as client:
-            resp = client.get(_api_url("/ready"))
-            return resp.status_code == 200, resp.json()
-    except Exception as exc:
-        return False, {"detail": str(exc)}
-
-
-def api_login(email: str, password: str) -> dict[str, Any]:
-    return _request(
-        "POST", "/auth/login", auth=False, json={"email": email, "password": password}
-    )
-
-
-def api_register(email: str, password: str, full_name: str | None) -> dict[str, Any]:
-    return _request(
-        "POST",
-        "/auth/register",
-        auth=False,
-        json={"email": email, "password": password, "full_name": full_name or None},
-    )
-
-
-def fetch_documents() -> list[dict[str, Any]]:
-    return list(_request("GET", "/documents", params={"limit": 100}).get("items", []))
-
-
-def upload_document(file_name: str, file_bytes: bytes, content_type: str) -> dict[str, Any]:
-    return _request(
-        "POST",
-        "/documents/upload",
-        timeout=30.0,
-        files={"file": (file_name, file_bytes, content_type or "application/octet-stream")},
-    )
-
-
-def poll_document_until_done(document_id: str, timeout_s: float = 45.0) -> dict[str, Any]:
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        data = _request("GET", f"/documents/{document_id}")
-        if data.get("status") in {"COMPLETED", "FAILED"}:
-            return data
-        time.sleep(0.8)
-    raise TimeoutError("Document processing timed out while polling status.")
-
-
-def delete_document(document_id: str) -> None:
-    _request("DELETE", f"/documents/{document_id}", timeout=15.0)
-
-
-def create_session(title: str | None = None) -> dict[str, Any]:
-    return _request("POST", "/chat/sessions", json={"title": title})
-
-
-def fetch_session(session_id: str) -> dict[str, Any]:
-    return _request("GET", f"/chat/sessions/{session_id}")
-
-
-def ask_question(
-    question: str,
-    session_id: str | None,
-    document_ids: list[str] | None,
-    top_k: int,
-    chat_mode: str,
-    enable_web_search: bool,
-) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "question": question,
-        "top_k": top_k,
-        "chat_mode": chat_mode,
-        "enable_web_search": enable_web_search,
-    }
-    if session_id:
-        payload["session_id"] = session_id
-    if document_ids:
-        payload["document_ids"] = document_ids
-    return _request("POST", "/chat/ask", timeout=60.0, json=payload)
-
-
-def fetch_admin_users() -> dict[str, Any]:
-    return _request("GET", "/admin/users")
-
-
-def fetch_admin_logs(
-    *,
-    level: str | None = None,
-    user_id: str | None = None,
-    request_id: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-) -> dict[str, Any]:
-    params: dict[str, Any] = {"limit": limit}
-    if level and level != "ALL":
-        params["level"] = level
-    if user_id:
-        params["user_id"] = user_id
-    if request_id:
-        params["request_id"] = request_id
-    if search:
-        params["search"] = search
-    return _request("GET", "/admin/logs", params=params)
-
-
-def fetch_individual_log(log_id: str) -> dict[str, Any]:
-    return _request("GET", f"/admin/logs/{log_id}")
-
-
-def fetch_runtime_status() -> dict[str, Any]:
-    return _request("GET", "/runtime")
-
-
-def run_admin_simulation(action: str) -> dict[str, Any]:
-    return _request("POST", "/runtime", json={"action": action})
-
-
-_LEVEL_STYLES: dict[str, tuple[str, str, str]] = {
+_LEVEL_COLORS: dict[str, tuple[str, str, str]] = {
     "CRITICAL": ("#9f1239", "#fff1f2", "#fb7185"),
     "ERROR": ("#dc2626", "#ffffff", "#fca5a5"),
     "WARNING": ("#d97706", "#ffffff", "#fcd34d"),
@@ -181,9 +24,68 @@ _LEVEL_STYLES: dict[str, tuple[str, str, str]] = {
 }
 
 
-def _level_badge(level: str, label: str | None = None) -> str:
+# ---------------------------------------------------------------------------
+# Simple API & UI Helpers
+# ---------------------------------------------------------------------------
+
+
+def call_api(
+    method: str, path: str, *, timeout: float = 10.0, auth: bool = True, **kwargs: Any
+) -> Any:
+    """Send a request to the FastAPI backend and return JSON or raise a friendly error."""
+    if auth:
+        token = st.session_state.get("access_token")
+        if token:
+            kwargs.setdefault("headers", {"Authorization": f"Bearer {token}"})
+    url = f"{API_BASE_URL}{API_PREFIX}{path}"
+    with httpx.Client(timeout=timeout, trust_env=False) as client:
+        resp = client.request(method, url, **kwargs)
+    if resp.status_code >= 400:
+        try:
+            err = resp.json().get("error", {})
+            if err:
+                raise RuntimeError(
+                    f"[{err.get('code', resp.status_code)}] {err.get('message', resp.text)}"
+                )
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
+        raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:250]}")
+    return resp.json()
+
+
+def check_backend() -> tuple[bool, dict[str, Any]]:
+    """Return whether the backend readiness check passes."""
+    try:
+        with httpx.Client(timeout=5.0, trust_env=False) as client:
+            resp = client.get(f"{API_BASE_URL}{API_PREFIX}/ready")
+            return resp.status_code == 200, resp.json()
+    except Exception as exc:
+        return False, {"detail": str(exc)}
+
+
+def upload_and_wait(file_name: str, file_bytes: bytes, file_type: str) -> dict[str, Any]:
+    """Upload a document and wait until text extraction and indexing finish."""
+    staged = call_api(
+        "POST",
+        "/documents/upload",
+        timeout=30.0,
+        files={"file": (file_name, file_bytes, file_type or "application/octet-stream")},
+    )
+    deadline = time.monotonic() + 45.0
+    while time.monotonic() < deadline:
+        doc = call_api("GET", f"/documents/{staged['document_id']}")
+        if doc.get("status") in {"COMPLETED", "FAILED"}:
+            return dict(doc)
+        time.sleep(0.8)
+    raise TimeoutError("Document processing timed out while waiting for completion.")
+
+
+def color_badge(level: str, label: str | None = None) -> str:
+    """Build a color-coded HTML badge for a log level."""
     lvl = level.upper()
-    bg, fg, border = _LEVEL_STYLES.get(lvl, ("#475569", "#f8fafc", "#94a3b8"))
+    bg, fg, border = _LEVEL_COLORS.get(lvl, ("#475569", "#f8fafc", "#94a3b8"))
     text = html.escape(label or lvl)
     return (
         f'<span style="display:inline-block;padding:2px 9px;border-radius:999px;'
@@ -192,18 +94,19 @@ def _level_badge(level: str, label: str | None = None) -> str:
     )
 
 
-# ---------------------------------------------------------------------------
-# Auth & Navigation Pages
-# ---------------------------------------------------------------------------
-
-
-def _store_auth(auth_payload: dict[str, Any]) -> None:
-    st.session_state["access_token"] = auth_payload["access_token"]
-    st.session_state["current_user"] = auth_payload["user"]
+def save_login(auth_data: dict[str, Any]) -> None:
+    """Save the active user token and clear any previous chat session."""
+    st.session_state["access_token"] = auth_data["access_token"]
+    st.session_state["current_user"] = auth_data["user"]
     st.session_state["session_id"] = None
 
 
-def render_login_page() -> None:
+# ---------------------------------------------------------------------------
+# Pages & Views
+# ---------------------------------------------------------------------------
+
+
+def show_login_page() -> None:
     _, center, _ = st.columns([1, 1.6, 1])
     with center:
         st.title("Grounded RAG Assistant")
@@ -212,7 +115,7 @@ def render_login_page() -> None:
             "LangGraph web synthesis, or Administrator log auditing."
         )
 
-        ready_ok, ready_info = fetch_health()
+        ready_ok, ready_info = check_backend()
         if not ready_ok:
             st.error(f"Backend unavailable: {ready_info}")
 
@@ -225,7 +128,14 @@ def render_login_page() -> None:
                 submitted = st.form_submit_button("Sign In", use_container_width=True)
             if submitted:
                 try:
-                    _store_auth(api_login(email, password))
+                    save_login(
+                        call_api(
+                            "POST",
+                            "/auth/login",
+                            auth=False,
+                            json={"email": email, "password": password},
+                        )
+                    )
                     st.rerun()
                 except Exception as exc:
                     st.error(str(exc))
@@ -236,20 +146,24 @@ def render_login_page() -> None:
                     "User: `dev@local.dev` / `User@12345`"
                 )
                 c1, c2 = st.columns(2)
-                with c1:
-                    if st.button("Demo Admin Login", use_container_width=True):
-                        try:
-                            _store_auth(api_login("admin@local.dev", "Admin@12345"))
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(str(exc))
-                with c2:
-                    if st.button("Demo User Login", use_container_width=True):
-                        try:
-                            _store_auth(api_login("dev@local.dev", "User@12345"))
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(str(exc))
+                for col, btn_label, demo_email, demo_pw in (
+                    (c1, "Demo Admin Login", "admin@local.dev", "Admin@12345"),
+                    (c2, "Demo User Login", "dev@local.dev", "User@12345"),
+                ):
+                    with col:
+                        if st.button(btn_label, use_container_width=True):
+                            try:
+                                save_login(
+                                    call_api(
+                                        "POST",
+                                        "/auth/login",
+                                        auth=False,
+                                        json={"email": demo_email, "password": demo_pw},
+                                    )
+                                )
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(str(exc))
 
         with tab_signup:
             with st.form("signup_form"):
@@ -259,18 +173,24 @@ def render_login_page() -> None:
                 reg_submit = st.form_submit_button("Create User Account", use_container_width=True)
             if reg_submit:
                 try:
-                    _store_auth(api_register(reg_email, reg_password, full_name))
+                    save_login(
+                        call_api(
+                            "POST",
+                            "/auth/register",
+                            auth=False,
+                            json={
+                                "email": reg_email,
+                                "password": reg_password,
+                                "full_name": full_name or None,
+                            },
+                        )
+                    )
                     st.rerun()
                 except Exception as exc:
                     st.error(str(exc))
 
 
-# ---------------------------------------------------------------------------
-# Minimized Chat Output Components (All drop bars collapsed by default)
-# ---------------------------------------------------------------------------
-
-
-def _render_assistant_details(msg: dict[str, Any]) -> None:
+def show_answer_sources(msg: dict[str, Any]) -> None:
     """Render concise answer metadata plus a minimized Sources & Citations drop bar."""
     mode = msg.get("response_mode") or ("grounded" if msg.get("is_grounded") else "abstained")
     model = msg.get("model_used") or "system"
@@ -312,12 +232,7 @@ def _render_assistant_details(msg: dict[str, Any]) -> None:
                 st.markdown(f"> {src['snippet']}")
 
 
-# ---------------------------------------------------------------------------
-# Workspace Views
-# ---------------------------------------------------------------------------
-
-
-def render_chat_workspace(
+def show_chat_page(
     scoped_doc_ids: list[str],
     chat_mode: str,
     enable_web: bool,
@@ -327,7 +242,7 @@ def render_chat_workspace(
     with col_new:
         if st.button("New Chat Session", use_container_width=True):
             try:
-                created = create_session()
+                created = call_api("POST", "/chat/sessions", json={"title": None})
                 st.session_state["session_id"] = created["session_id"]
                 st.rerun()
             except Exception as exc:
@@ -340,12 +255,12 @@ def render_chat_workspace(
 
     if st.session_state.get("session_id"):
         try:
-            session_data = fetch_session(st.session_state["session_id"])
+            session_data = call_api("GET", f"/chat/sessions/{st.session_state['session_id']}")
             for msg in session_data.get("messages", []):
                 with st.chat_message(msg["role"]):
                     st.write(msg["content"])
                     if msg["role"] == "assistant":
-                        _render_assistant_details(msg)
+                        show_answer_sources(msg)
         except Exception as exc:
             st.warning(f"Could not load session history: {exc}")
             st.session_state["session_id"] = None
@@ -358,22 +273,25 @@ def render_chat_workspace(
             st.spinner("Running LangGraph, retrieving context, and auditing claims..."),
         ):
             try:
-                result = ask_question(
-                    question=prompt,
-                    session_id=st.session_state.get("session_id"),
-                    document_ids=scoped_doc_ids or None,
-                    top_k=top_k,
-                    chat_mode=chat_mode,
-                    enable_web_search=enable_web,
-                )
+                payload: dict[str, Any] = {
+                    "question": prompt,
+                    "top_k": top_k,
+                    "chat_mode": chat_mode,
+                    "enable_web_search": enable_web,
+                }
+                if st.session_state.get("session_id"):
+                    payload["session_id"] = st.session_state["session_id"]
+                if scoped_doc_ids:
+                    payload["document_ids"] = scoped_doc_ids
+                result = call_api("POST", "/chat/ask", timeout=60.0, json=payload)
                 st.session_state["session_id"] = result["session_id"]
                 st.write(result["answer"])
-                _render_assistant_details(result)
+                show_answer_sources(result)
             except Exception as exc:
                 st.error(str(exc))
 
 
-def render_admin_console() -> None:
+def show_admin_logs_page() -> None:
     st.subheader("Activity Logs (Plain-English System Audit)")
     st.caption(
         "Shows every sign-in, file upload, AI answer, and error in simple everyday language "
@@ -385,7 +303,7 @@ def render_admin_console() -> None:
         "System Events Only": "-",
     }
     try:
-        users_data = fetch_admin_users()
+        users_data = call_api("GET", "/admin/users")
         for u in users_data.get("items", []):
             user_options[f"{u['email']} ({u['role'].upper()})"] = u["user_id"]
     except Exception:
@@ -407,14 +325,18 @@ def render_admin_console() -> None:
         if st.button("Refresh", use_container_width=True):
             st.rerun()
 
+    params: dict[str, Any] = {"limit": 200}
+    if selected_level != "ALL":
+        params["level"] = selected_level
+    if user_options[selected_user_label]:
+        params["user_id"] = user_options[selected_user_label]
+    if request_filter.strip():
+        params["request_id"] = request_filter.strip()
+    if search_filter.strip():
+        params["search"] = search_filter.strip()
+
     try:
-        logs_data = fetch_admin_logs(
-            level=selected_level,
-            user_id=user_options[selected_user_label],
-            request_id=request_filter.strip() or None,
-            search=search_filter.strip() or None,
-            limit=200,
-        )
+        logs_data = call_api("GET", "/admin/logs", params=params)
     except Exception as exc:
         st.error(f"Failed to load logs: {exc}")
         return
@@ -429,7 +351,7 @@ def render_admin_console() -> None:
     m5.metric("Critical", counts.get("CRITICAL", 0))
 
     legend_html = " ".join(
-        _level_badge(lvl, f"{lvl}: {counts.get(lvl, 0)}")
+        color_badge(lvl, f"{lvl}: {counts.get(lvl, 0)}")
         for lvl in ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
     )
     st.markdown(f"**Log Level Colors:** &nbsp; {legend_html}", unsafe_allow_html=True)
@@ -454,9 +376,9 @@ def render_admin_console() -> None:
     ]
     df = pd.DataFrame(rows)
 
-    def _style_log_row(row: pd.Series) -> list[str]:
+    def color_row(row: pd.Series) -> list[str]:
         lvl = str(row["Severity"]).upper()
-        bg, fg, _ = _LEVEL_STYLES.get(lvl, ("#475569", "#f8fafc", "#94a3b8"))
+        bg, fg, _ = _LEVEL_COLORS.get(lvl, ("#475569", "#f8fafc", "#94a3b8"))
         row_tint = {
             "CRITICAL": "background-color: rgba(159, 18, 57, 0.22);",
             "ERROR": "background-color: rgba(220, 38, 38, 0.16);",
@@ -470,7 +392,7 @@ def render_admin_console() -> None:
         ]
 
     st.dataframe(
-        df.style.apply(_style_log_row, axis=1),
+        df.style.apply(color_row, axis=1),
         hide_index=True,
         use_container_width=True,
         column_config={
@@ -494,13 +416,13 @@ def render_admin_console() -> None:
     )
     if selected_log_label:
         try:
-            detail = fetch_individual_log(log_choices[selected_log_label])
+            detail = call_api("GET", f"/admin/logs/{log_choices[selected_log_label]}")
             entry = detail["entry"]
             who_label = entry.get("user_email") or (
                 "System" if entry["user_id"] == "-" else entry["user_id"]
             )
-            badge = _level_badge(entry["level"])
-            banner_bg, _, banner_border = _LEVEL_STYLES.get(
+            badge = color_badge(entry["level"])
+            banner_bg, _, banner_border = _LEVEL_COLORS.get(
                 entry["level"].upper(), ("#0284c7", "#ffffff", "#7dd3fc")
             )
             safe_area = html.escape(str(entry["logger"]))
@@ -533,9 +455,8 @@ def render_admin_console() -> None:
                     st.code(str(tech_trace), language="text")
 
             raw_text = detail["raw_json"]
-            is_json = raw_text.lstrip().startswith("{")
             with st.expander("Raw Log Record", expanded=False):
-                st.code(raw_text, language="json" if is_json else "text")
+                st.code(raw_text, language="json" if raw_text.lstrip().startswith("{") else "text")
 
             correlated = detail.get("correlated_logs") or []
             if len(correlated) > 1:
@@ -545,7 +466,7 @@ def render_admin_console() -> None:
                     expanded=True,
                 ):
                     for ev in correlated:
-                        ev_badge = _level_badge(ev["level"])
+                        ev_badge = color_badge(ev["level"])
                         ev_ts = html.escape(str(ev["ts"] or ev["log_id"]))
                         ev_area = html.escape(str(ev["logger"]))
                         ev_msg = html.escape(str(ev["message"]))
@@ -559,11 +480,11 @@ def render_admin_console() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Application Entrypoint
+# App Router
 # ---------------------------------------------------------------------------
 
 
-def main() -> None:
+def run_app() -> None:
     st.set_page_config(
         page_title="Grounded RAG Document Assistant",
         page_icon="📚",
@@ -571,7 +492,7 @@ def main() -> None:
     )
 
     if not st.session_state.get("access_token") or not st.session_state.get("current_user"):
-        render_login_page()
+        show_login_page()
         return
 
     user = st.session_state["current_user"]
@@ -586,18 +507,14 @@ def main() -> None:
             st.rerun()
 
         st.divider()
-        ready_ok, _ = fetch_health()
+        ready_ok, _ = check_backend()
         st.caption("Backend: Ready" if ready_ok else "Backend: Not Ready")
 
         if role == "admin":
             st.info("Administrator access is restricted to Logging.")
-            scoped_doc_ids: list[str] = []
-            chat_mode = "hybrid"
-            enable_web = False
-            top_k = 6
         else:
             try:
-                client_rt = fetch_runtime_status()
+                client_rt = call_api("GET", "/runtime")
             except Exception:
                 client_rt = {"api_configured": True, "backend_stopped": False}
             client_api_ok = bool(client_rt.get("api_configured", True))
@@ -610,25 +527,26 @@ def main() -> None:
                 else:
                     st.success(sim_msg)
 
-            backend_btn_label = "Reconnect Backend" if client_stopped else "Disconnect Backend"
-            backend_btn_action = "start_backend" if client_stopped else "stop_backend"
-            if st.button(backend_btn_label, key="client_toggle_backend", use_container_width=True):
-                try:
-                    res = run_admin_simulation(backend_btn_action)
-                    st.session_state["client_sim_notice"] = res.get("last_event", backend_btn_label)
-                    st.rerun()
-                except Exception as exc:
-                    st.error(str(exc))
-
-            api_btn_label = "Reconnect API" if not client_api_ok else "Disconnect API"
-            api_btn_action = "restore_api" if not client_api_ok else "remove_api"
-            if st.button(api_btn_label, key="client_toggle_api", use_container_width=True):
-                try:
-                    res = run_admin_simulation(api_btn_action)
-                    st.session_state["client_sim_notice"] = res.get("last_event", api_btn_label)
-                    st.rerun()
-                except Exception as exc:
-                    st.error(str(exc))
+            controls = (
+                (
+                    "Reconnect Backend" if client_stopped else "Disconnect Backend",
+                    "start_backend" if client_stopped else "stop_backend",
+                    "client_toggle_backend",
+                ),
+                (
+                    "Reconnect API" if not client_api_ok else "Disconnect API",
+                    "restore_api" if not client_api_ok else "remove_api",
+                    "client_toggle_api",
+                ),
+            )
+            for btn_label, btn_action, btn_key in controls:
+                if st.button(btn_label, key=btn_key, use_container_width=True):
+                    try:
+                        res = call_api("POST", "/runtime", json={"action": btn_action})
+                        st.session_state["client_sim_notice"] = res.get("last_event", btn_label)
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(str(exc))
 
             st.divider()
             chat_mode_label = st.selectbox(
@@ -662,8 +580,9 @@ def main() -> None:
             if uploaded is not None and st.button("Upload & Index", use_container_width=True):
                 try:
                     with st.spinner("Uploading and indexing document..."):
-                        staged = upload_document(uploaded.name, uploaded.getvalue(), uploaded.type)
-                        final_doc = poll_document_until_done(staged["document_id"])
+                        final_doc = upload_and_wait(
+                            uploaded.name, uploaded.getvalue(), uploaded.type
+                        )
                     if final_doc["status"] == "COMPLETED":
                         st.success(
                             f"Indexed `{final_doc['filename']}` "
@@ -679,7 +598,7 @@ def main() -> None:
 
             docs: list[dict[str, Any]] = []
             try:
-                docs = fetch_documents()
+                docs = list(call_api("GET", "/documents", params={"limit": 100}).get("items", []))
             except Exception as exc:
                 st.warning(f"Could not load documents: {exc}")
 
@@ -704,18 +623,18 @@ def main() -> None:
                 with c2:
                     if st.button("🗑️", key=f"del_{doc['document_id']}", help="Delete document"):
                         try:
-                            delete_document(doc["document_id"])
+                            call_api("DELETE", f"/documents/{doc['document_id']}", timeout=15.0)
                             st.rerun()
                         except Exception as exc:
                             st.error(str(exc))
 
     if role == "admin":
         st.title("Administrator Logging Dashboard")
-        render_admin_console()
+        show_admin_logs_page()
     else:
         st.title("Grounded RAG Document Assistant")
-        render_chat_workspace(scoped_doc_ids, chat_mode, enable_web, top_k)
+        show_chat_page(scoped_doc_ids, chat_mode, enable_web, top_k)
 
 
 if __name__ == "__main__":
-    main()
+    run_app()

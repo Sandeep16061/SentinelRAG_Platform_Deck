@@ -14,8 +14,6 @@ python_2/
 │   ├── rag.py            # BGE embeddings, Qdrant, semantic check, LLM, web search & LangGraph
 │   └── validation.py     # Pydantic Settings, enums, and request/response schemas
 ├── data/                 # Persisted JSON store, local Qdrant vectors & uploaded files
-├── docs/
-│   └── Project_Files_and_Functions.pdf
 ├── frontend/
 │   └── streamlit_app.py  # Role-aware Streamlit UI (:8501) with colored Admin Logs
 ├── logs/
